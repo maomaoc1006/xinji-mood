@@ -60,7 +60,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             repo.ensureAutoReports()
             bootCollectors()
             refreshToday()
-            syncReminders()
             state.update { it.copy(booted = true) }
         }
     }
@@ -71,13 +70,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var settingsLoaded = false
+    private var moodsLoaded = false
+    private var plansLoaded = false
+
     private fun bootCollectors() {
         collectSafely(repo.profileFlow) { v -> state.update { it.copy(profile = v) } }
         collectSafely(repo.settingsFlow) { v ->
+            settingsLoaded = true
             state.update { it.copy(settings = v.associate { s -> s.key to s.value }) }
             syncReminders()
         }
-        collectSafely(repo.moodsFlow) { v -> state.update { it.copy(moods = v) } }
+        collectSafely(repo.moodsFlow) { v ->
+            moodsLoaded = true
+            state.update { it.copy(moods = v) }
+            syncReminders()
+        }
         collectSafely(repo.panicsFlow) { v -> state.update { it.copy(panics = v) } }
         collectSafely(repo.fearsFlow) { v -> state.update { it.copy(fears = v) } }
         collectSafely(repo.assessmentsFlow) { v -> state.update { it.copy(assessments = v) } }
@@ -86,6 +94,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         collectSafely(repo.practicesFlow) { v -> state.update { it.copy(practices = v) } }
         collectSafely(repo.drugsFlow) { v -> state.update { it.copy(drugs = v) } }
         collectSafely(repo.plansFlow) { v ->
+            plansLoaded = true
             state.update { it.copy(plans = v) }
             syncReminders()
         }
@@ -107,7 +116,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setSetting(key: String, value: String) = run {
         repo.putSetting(key, value)
-        if (key.startsWith("mood_reminder")) syncReminders()
     }
 
     fun setNickname(n: String) = run { repo.setNickname(n.trim()) }
@@ -115,13 +123,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // records
     fun saveMood(m: MoodEntity, done: (() -> Unit)? = null) = run {
         repo.saveMood(m)
-        syncReminders()
         done?.invoke()
     }
 
     fun deleteMood(id: Long, done: (() -> Unit)? = null) = run {
         repo.deleteMood(id)
-        syncReminders()
         done?.invoke()
     }
 
@@ -238,6 +244,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun syncReminders() {
+        // 等待 Room 首次返回，避免用空记录误判停更或清掉服药闹钟。
+        if (!settingsLoaded || !moodsLoaded || !plansLoaded) return
         val s = state.value.settings
         val today = startOfDay(System.currentTimeMillis())
         val lastRecord = state.value.moods.maxOfOrNull { startOfDay(it.occurredAt) } ?: 0L

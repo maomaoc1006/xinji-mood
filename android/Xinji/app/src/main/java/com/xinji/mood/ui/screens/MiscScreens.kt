@@ -1,10 +1,8 @@
 package com.xinji.mood.ui.screens
 
-import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -37,8 +35,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import com.xinji.mood.BuildConfig
+import com.xinji.mood.Notifications
 import com.xinji.mood.MainActivity
 import com.xinji.mood.data.DataTransfer
 import com.xinji.mood.domain.Texts
@@ -105,13 +103,16 @@ fun RemindersScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
     var pickTime by remember { mutableStateOf(false) }
     // 从系统设置页返回时刷新自检状态
     val resumeTick = rememberResumeTick()
-    val notifGranted = Build.VERSION.SDK_INT < 33 ||
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     val am = ctx.getSystemService(AlarmManager::class.java)
     val exactOk = Build.VERSION.SDK_INT < 31 || (am?.canScheduleExactAlarms() ?: true)
     val pm = ctx.getSystemService(PowerManager::class.java)
     val batteryOk = pm?.isIgnoringBatteryOptimizations(ctx.packageName) ?: true
     val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+    val notifGranted = nm?.areNotificationsEnabled() == true
+    val blockedChannels = listOfNotNull(
+        nm?.getNotificationChannel(Notifications.CH_RECORD),
+        nm?.getNotificationChannel(Notifications.CH_MED),
+    ).filter { it.importance == android.app.NotificationManager.IMPORTANCE_NONE }
     val fullScreenOk = Build.VERSION.SDK_INT < 34 || (nm?.canUseFullScreenIntent() ?: true)
     // 从系统设置返回后，按最新的「精确闹钟」权限重新排一次闹钟；否则刚授权时仍是旧的普通闹钟
     var diagTick by remember { mutableStateOf(0) }
@@ -130,6 +131,19 @@ fun RemindersScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
     val pkgUri = Uri.parse("package:${ctx.packageName}")
 
     PageColumn {
+        if (!notifGranted || blockedChannels.isNotEmpty()) {
+            SectionCard("通知已关闭") {
+                val affected = if (!notifGranted) "所有提醒" else blockedChannels.joinToString("、") { it.name }
+                Text("${affected}无法显示，请在系统通知设置中开启。")
+                SecondaryButton("打开通知设置", {
+                    launchFirst(ctx, listOf(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName),
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri),
+                    ))
+                })
+            }
+        }
         SectionCard("记录提醒") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -186,13 +200,13 @@ fun RemindersScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
         SectionCard("提醒自检") {
             Text("有些系统会限制后台提醒。如果到点没有收到提醒，请按下面逐项检查。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
             Text(
-                "已排定 $schedCount 个提醒；最近一次应在：${nextAt?.let { fmtDateTime(it) } ?: "暂无"}",
+                "已配置 $schedCount 个提醒；下次预计在：${nextAt?.let { fmtDateTime(it) } ?: "暂无"}",
                 fontSize = 13.sp, color = Ink, lineHeight = 19.sp,
             )
             val lateNote = if (lastDelay >= 2 * 60_000L) "，比计划晚约 ${lastDelay / 60_000L} 分钟（被系统延迟）" else ""
             Text(
                 "上次重新排定：${if (lastScheduled > 0) fmtDateTime(lastScheduled) else "尚未记录"}；" +
-                    "最近一次实际触发：${lastFired?.let { fmtDateTime(it.first) + "（" + (if (it.second == "med") "服药提醒" else "记录提醒") + lateNote + "）" } ?: "尚未记录"}",
+                    "最近一次收到闹钟广播：${lastFired?.let { fmtDateTime(it.first) + "（" + (if (it.second == "med") "服药提醒" else "记录提醒") + lateNote + "）" } ?: "尚未记录"}",
                 fontSize = 12.sp, color = Muted, lineHeight = 18.sp,
             )
             if (lastBoot > 0) {
@@ -268,7 +282,7 @@ fun RemindersScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
             }
             Text("提醒要像闹钟一样响铃并亮屏弹出，需要允许：通知权限、精确闹钟、全屏提醒；部分系统（如 vivo）还需要在应用通知设置里打开「悬浮通知」「锁屏显示」和「铃声」。", fontSize = 11.sp, color = Muted, lineHeight = 17.sp)
             Text("如果你用的是 vivo / iQOO：请在「设置 → 电池 → 后台耗电管理」中把「心迹」设为「允许后台耗电」（默认的「智能控制」可能在夜里冻结应用，到点不响，要等打开应用才补发）；再允许自启动、电池设为不限制，并在最近任务里把「心迹」下拉锁定。不要用「一键清理」清掉它——被一键清理或强制停止后，系统会取消全部提醒（且重启后不会自动恢复），直到你再次打开心迹。打开心迹时会自动重新排定提醒。", fontSize = 11.sp, color = Muted, lineHeight = 17.sp)
-            Text("如果「最近一次实际触发」一直是「尚未记录」，说明到点时系统根本没有让提醒运行，通常是被系统清理/强制停止或未允许自启动；如果显示「比计划晚」，说明应用被系统冻结后补发，请把「后台耗电管理」设为允许后台耗电；若实际触发有记录但没看到弹窗，请检查上面的通知权限、悬浮通知、锁屏显示与铃声。", fontSize = 11.sp, color = Muted, lineHeight = 17.sp)
+            Text("如果「最近一次收到闹钟广播」一直是「尚未记录」，说明到点时系统根本没有让提醒运行，通常是被系统清理/强制停止或未允许自启动；如果显示「比计划晚」，说明应用被系统冻结后补发，请把「后台耗电管理」设为允许后台耗电；若实际触发有记录但没看到弹窗，请检查上面的通知权限、悬浮通知、锁屏显示与铃声。", fontSize = 11.sp, color = Muted, lineHeight = 17.sp)
         }
     }
 

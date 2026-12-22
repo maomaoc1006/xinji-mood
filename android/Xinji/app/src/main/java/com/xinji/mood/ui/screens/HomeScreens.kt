@@ -34,7 +34,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,14 +132,18 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
     val state by vm.state.collectAsState()
     val todayLogs by vm.todayLogs.collectAsState()
     val ctx = LocalContext.current
-    var askedNotif by rememberSaveable { mutableStateOf(false) }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    fun ensureNotif() {
-        if (!askedNotif && Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            askedNotif = true
-            permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    val hasReminders = state.settings["mood_reminder_on"] != "0" ||
+        state.plans.any { it.endDate == null && it.freqType != "prn" && it.changeType != "stop" }
+    LaunchedEffect(hasReminders) {
+        if (hasReminders && Build.VERSION.SDK_INT >= 33) {
+            val prefs = ctx.getSharedPreferences("reminder_prefs", android.content.Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("notification_prompted", false)) {
+                prefs.edit().putBoolean("notification_prompted", true).apply()
+                if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
         }
     }
     LaunchedEffect(Unit) { vm.refreshToday() }
@@ -198,8 +201,8 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
 
         // 2. quick actions
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            QuickTile("记心情", "今天的情绪", Modifier.weight(1f)) { ensureNotif(); go("mood_new") }
-            QuickTile("正在发作", "极简三键", Modifier.weight(1f), accent = WarnOrange) { ensureNotif(); go("panic_active") }
+            QuickTile("记心情", "今天的情绪", Modifier.weight(1f)) { go("mood_new") }
+            QuickTile("正在发作", "极简三键", Modifier.weight(1f), accent = WarnOrange) { go("panic_active") }
             QuickTile("担心的事", "记下来", Modifier.weight(1f)) { go("fear_new") }
         }
 
