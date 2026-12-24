@@ -1,5 +1,6 @@
 package com.xinji.mood.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +71,7 @@ import com.xinji.mood.ui.SectionCard
 import com.xinji.mood.ui.SelectChip
 import com.xinji.mood.ui.Slate
 import com.xinji.mood.ui.WarnOrange
+import com.xinji.mood.ui.WarnRed
 import kotlinx.coroutines.delay
 
 @Composable
@@ -287,6 +289,10 @@ fun PanicActiveScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) 
     var showBreath by remember { mutableStateOf(false) }
     var crisisDismissed by rememberSaveable { mutableStateOf(false) }
     var showCrisisCard by remember { mutableStateOf(false) }
+    var showExit by remember { mutableStateOf(false) }
+
+    // 按返回键不直接退出：避免误触后留下一条永远「未结束」的惊恐记录
+    BackHandler { showExit = true }
 
     LaunchedEffect(Unit) {
         if (panicId == 0L) vm.startPanic { id -> panicId = id }
@@ -340,6 +346,27 @@ fun PanicActiveScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) 
             confirmButton = { TextButton(onClick = { showBreath = false }) { Text("继续记录", color = Slate) } },
         )
     }
+    if (showExit) {
+        AlertDialog(
+            onDismissRequest = { showExit = false },
+            title = { Text("这次发作还没结束") },
+            text = { Text("可以继续留在计时页面。如果刚才是误点进来的，也可以直接丢弃，不会留下记录。") },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = {
+                        showExit = false
+                        val id = panicId
+                        if (id == 0L) back() else vm.deletePanic(id) { back() }
+                    }) { Text("丢弃这次记录", color = WarnRed) }
+                    TextButton(onClick = {
+                        showExit = false
+                        go("panic_fill?panicId=$panicId&minimal=1")
+                    }) { Text("结束并记录", color = Slate) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { showExit = false }) { Text("继续记录", color = Muted) } },
+        )
+    }
     if (showCrisisCard) {
         AlertDialog(
             onDismissRequest = { showCrisisCard = false },
@@ -371,6 +398,7 @@ fun PanicFillScreen(vm: AppViewModel, panicId: Long, minimalInit: Boolean, go: (
     var tookMed by remember { mutableStateOf(p.tookMed) }
     var recovery by remember { mutableStateOf(p.recoveryMinutes?.toString() ?: "") }
     var touched by remember { mutableStateOf(!fresh) }
+    var showDelete by remember { mutableStateOf(false) }
 
     PageColumn {
         SectionCard("发作经过") {
@@ -440,6 +468,18 @@ fun PanicFillScreen(vm: AppViewModel, panicId: Long, minimalInit: Boolean, go: (
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("全部跳过，存为简版", color = Muted, fontSize = 14.sp) }
         }
+        TextButton(onClick = { showDelete = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (fresh) "丢弃这次记录" else "删除这条记录", color = Color(0xFFB3403A), fontSize = 14.sp)
+        }
+    }
+    if (showDelete) {
+        ConfirmDialog(
+            title = if (fresh) "丢弃这次记录？" else "删除这条记录？",
+            text = "删除后无法恢复，相关报告与摘要中的数字会在再次打开时重新计算。",
+            okText = if (fresh) "丢弃" else "删除",
+            onOk = { showDelete = false; vm.deletePanic(panicId) { back() } },
+            onDismiss = { showDelete = false },
+        )
     }
 }
 

@@ -15,9 +15,15 @@ import com.xinji.mood.domain.joinList
 import com.xinji.mood.domain.parseList
 import com.xinji.mood.domain.startOfDay
 import com.xinji.mood.domain.toJson
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /** 已确认记录的状态优先级：同一时点有多条时保留信息量最大的一条。 */
 private fun statusRank(status: String): Int = when (status) {
@@ -76,6 +82,7 @@ class Repo(private val context: Context) {
 
     suspend fun startPanic(startedAt: Long): Long = dao.insertPanic(PanicEntity(startedAt = startedAt))
     suspend fun updatePanic(p: PanicEntity) = dao.updatePanic(p)
+    suspend fun deletePanic(id: Long) = dao.deletePanic(id)
     suspend fun panic(id: Long): PanicEntity? = dao.panic(id)
 
     suspend fun saveFear(f: FearEntity): Long = dao.insertFear(f)
@@ -136,22 +143,38 @@ class Repo(private val context: Context) {
         }
     }
 
-    suspend fun generateManual30(now: Long = System.currentTimeMillis()): ReportEntity =
-        reportForWindow("manual30", addDays(now, -29), endOfDay(now), now)
+    suspend fun generateManual30(now: Long = System.currentTimeMillis()): ReportEntity {
+        val s = addDays(now, -29); val e = endOfDay(now)
+        val built = buildReport("manual30", s, e, now)
+        // 同一时间范围再次生成时覆盖原报告，不重复堆积多条内容一样的 30 天报告
+        val existing = dao.reports().firstOrNull {
+            it.kind == "manual30" && it.windowStart == built.windowStart && it.windowEnd == built.windowEnd
+        }
+        if (existing != null) {
+            val merged = built.copy(id = existing.id)
+            dao.updateReport(merged)
+            return merged
+        }
+        return built.copy(id = dao.insertReport(built))
+    }
 
     suspend fun reportForWindow(kind: String, start: Long, end: Long, now: Long): ReportEntity {
+        val entity = buildReport(kind, start, end, now)
+        return entity.copy(id = dao.insertReport(entity))
+    }
+
+    private suspend fun buildReport(kind: String, start: Long, end: Long, now: Long): ReportEntity {
         val s = startOfDay(start); val e = endOfDay(end)
         ensureMedLogs(s, minOf(e, now))
         val moods = dao.moods(); val panics = dao.panics(); val fears = dao.fears()
         val assessments = dao.assessments(); val plans = dao.plans(); val medLogs = dao.medLogsBetween(s, e)
         val metrics = buildMetrics(moods, panics, fears, assessments, medLogs, plans, s, e)
         val risk = evalRisk(moods, panics, fears, assessments, now)
-        val entity = ReportEntity(
+        return ReportEntity(
             kind = kind, windowStart = s, windowEnd = e, generatedAt = now,
             level = risk.level.name, signals = joinList(risk.signals),
             metrics = metrics.toJson(), narrative = buildNarrative(metrics),
         )
-        return entity.copy(id = dao.insertReport(entity))
     }
 
     suspend fun deleteReport(id: Long) = dao.deleteReport(id)
@@ -339,5 +362,50 @@ class Repo(private val context: Context) {
 
     suspend fun saveSummary(start: Long, end: Long, toggles: String, content: String) {
         dao.insertSummary(SummaryEntity(windowStart = start, windowEnd = end, toggles = toggles, content = content, createdAt = System.currentTimeMillis()))
+    }
+
+    /**
+     * 重新开始：清空全部已录入的记录（心情、惊恐、担心、自评、报告、思维记录、练习、就诊摘要、危机事件、服药记录），
+     * 保留药物与方案（服药时间、剂量）、提醒/通知设置与昵称。
+     * 清空前自动把整库备份到应用专属外部目录；返回备份文件绝对路径（失败为 null）。
+     */
+    suspend fun clearAllRecordsKeepMeds(now: Long = System.currentTimeMillis()): String? = withContext(Dispatchers.IO) {
+        val backup = backupDatabaseFile(now)
+        dao.clearMoods()
+        dao.clearPanics()
+        dao.clearFears()
+        dao.clearAssessments()
+        dao.clearReports()
+        dao.clearThoughts()
+        dao.clearPractices()
+        dao.clearSummaries()
+        dao.clearCrises()
+        val dayStart = startOfDay(now)
+        // 只清空今天以前的服药记录：今天的服药时间（含已服用/已跳过/漏服）和待服时点都保留
+        dao.clearMedLogsBefore(dayStart)
+        // 属于记录内容的设置项一并清除
+        dao.deleteSetting("doctor_note")
+        dao.deleteSetting("last_report_seen")
+        // 重新开始后记录提醒仍按每天 21:00 继续，不被判为「多日未记录」
+        dao.putSetting(SettingEntity("mood_reminder_ack", dayStart.toString()))
+        // 保留原有服药方案与今天的时点；从今天零点起补全今天之后缺失的时点，不影响明天起的正常排定。
+        // 已封存的旧方案把记录生成起点也推到今天零点，否则生成报告时会为旧方案回填早已过去的「漏服」记录。
+        dao.setAllPlansCreatedAt(dayStart)
+        ensureMedLogs(dayStart, now)
+        backup
+    }
+
+    private fun backupDatabaseFile(now: Long): String? = try {
+        db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+        val dir = context.getExternalFilesDir(null) ?: File(context.filesDir, "backup")
+        if (!dir.exists()) dir.mkdirs()
+        val name = "xinji-before-clear-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(now)) + ".db"
+        val dst = File(dir, name)
+        context.getDatabasePath(AppDatabase.DB_NAME).inputStream().use { input ->
+            dst.outputStream().use { output -> input.copyTo(output) }
+        }
+        dst.absolutePath
+    } catch (e: Exception) {
+        null
     }
 }

@@ -150,6 +150,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         done?.invoke()
     }
 
+    fun deletePanic(id: Long, done: (() -> Unit)? = null) = run {
+        repo.deletePanic(id)
+        done?.invoke()
+    }
+
     fun saveFear(f: FearEntity, done: (() -> Unit)? = null) = run {
         repo.saveFear(f)
         done?.invoke()
@@ -192,6 +197,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteReport(id: Long) = run { repo.deleteReport(id) }
+
+    /** 重新开始：清空全部录入记录，保留药物/服药方案（服药时间）与提醒设置；done 返回清空前自动备份路径。 */
+    fun clearAllRecords(done: (String?) -> Unit) = run {
+        val backup = repo.clearAllRecordsKeepMeds()
+        refreshToday()
+        syncReminders()
+        done(backup)
+    }
 
     fun saveThought(t: ThoughtEntity, done: (Long) -> Unit) = run {
         val id = repo.saveThought(t)

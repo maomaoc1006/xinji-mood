@@ -43,6 +43,7 @@ import com.xinji.mood.domain.levelOf
 import com.xinji.mood.domain.parseList
 import com.xinji.mood.domain.parseMetrics
 import com.xinji.mood.ui.AppViewModel
+import com.xinji.mood.ui.ConfirmDialog
 import com.xinji.mood.ui.EmptyHint
 import com.xinji.mood.ui.InfoRow
 import com.xinji.mood.ui.Ink
@@ -128,6 +129,7 @@ fun ReportDetailScreen(vm: AppViewModel, reportId: Long, go: (String) -> Unit, b
     val signals = remember(report.signals) { parseList(report.signals) }
     val level = remember(report.level) { levelOf(report.level) }
     val insufficient = m.recordDays < 3
+    var askDelete by remember { mutableStateOf(false) }
     // 打开这份报告即视为完成了首页「待完成」里的「最近报告」
     LaunchedEffect(report.id) { vm.markReportSeen(report.id) }
 
@@ -213,9 +215,21 @@ fun ReportDetailScreen(vm: AppViewModel, reportId: Long, go: (String) -> Unit, b
         }
 
         PrimaryButton("用这段时间生成就诊摘要", { go("summary") })
+        TextButton(onClick = { askDelete = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("删除这份报告", color = WarnRed, fontSize = 14.sp)
+        }
         Text(
             "本报告由你的自述记录自动汇总，不含诊断意见；生成于 ${fmtDateTime(report.generatedAt)}。",
             fontSize = 11.sp, color = Muted, lineHeight = 17.sp,
+        )
+    }
+    if (askDelete) {
+        ConfirmDialog(
+            title = "删除这份报告？",
+            text = "删除后无法恢复，随时可以根据记录重新生成。",
+            okText = "删除",
+            onOk = { askDelete = false; vm.deleteReport(report.id); back() },
+            onDismiss = { askDelete = false },
         )
     }
 }

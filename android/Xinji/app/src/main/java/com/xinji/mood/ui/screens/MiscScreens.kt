@@ -32,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,12 +64,24 @@ import kotlinx.coroutines.launch
 fun MeScreen(vm: AppViewModel, go: (String) -> Unit) {
     val state by vm.state.collectAsState()
     var nick by remember(state.profile) { mutableStateOf(state.profile?.nickname ?: "") }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(state.profile?.nickname) {
+        // 保存后昵称已更新：同步输入框内容（去掉首尾空格），避免与已保存值不一致
+        nick = state.profile?.nickname ?: ""
+    }
     PageColumn {
         SectionCard("称呼（选填）") {
             Text("只在就诊摘要和页面里显示，可以不填，默认「我」；不需要真实姓名。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Field("昵称", nick, { nick = it }, maxChars = 20) }
-                TextButton(onClick = { vm.setNickname(nick); vm.say("已保存") }) { Text("保存", color = Slate) }
+                TextButton(onClick = {
+                    vm.setNickname(nick.trim())
+                    // 保存后退出编辑状态：收起键盘并清除输入框焦点，输入框回到未聚焦样式
+                    focus.clearFocus()
+                    keyboard?.hide()
+                    vm.say("已保存")
+                }) { Text("保存", color = Slate) }
             }
         }
         SectionCard("功能与数据") {
@@ -333,6 +347,9 @@ fun DataScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
     var preview by remember { mutableStateOf<String?>(null) }
     var pendingUri by remember { mutableStateOf<Uri?>(null) }
     var restartMsg by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var clearDone by remember { mutableStateOf(false) }
+    var clearedBackup by remember { mutableStateOf<String?>(null) }
 
     val createLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
@@ -367,9 +384,16 @@ fun DataScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
             }, enabled = !busy)
         }
         SectionCard("整库导入") {
-            Text("换机或重装后，选择之前导出的 `.xinji` 文件；导入会用文件内容覆盖本机现有全部数据，且不可撤销。文件损坏或版本不符时，本机数据不会被改动。", fontSize = 13.sp, color = Ink, lineHeight = 20.sp)
+            Text("换机或重装后，选择之前导出的整库文件（*.xinji）；导入会用文件内容覆盖本机现有全部数据，且不可撤销。文件损坏或版本不符时，本机数据不会被改动。", fontSize = 13.sp, color = Ink, lineHeight = 20.sp)
             SecondaryButton("选择文件并导入", {
                 if (!busy) openLauncher.launch(arrayOf("*/*"))
+            }, enabled = !busy)
+        }
+        SectionCard("重新开始（清空记录）") {
+            Text("清空所有已录入的记录：心情、惊恐发作、担心的事、自评、报告、思维记录、自助练习、就诊摘要，以及今天以前的历史服药记录。", fontSize = 13.sp, color = Ink, lineHeight = 20.sp)
+            Text("保留：药物与服药方案（每天的服药时间、剂量）、今天的服药时点与确认结果、记录提醒时间与通知设置、昵称。清空前会自动备份整库到本机应用目录。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+            SecondaryButton("清空所有记录", {
+                if (!busy) confirmClear = true
             }, enabled = !busy)
         }
         Text("本应用不联网、没有云端备份；卸载或清除应用数据前请先导出整库。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
@@ -396,6 +420,48 @@ fun DataScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
                 }) { Text("确认覆盖", color = com.xinji.mood.ui.WarnRed) }
             },
             dismissButton = { TextButton(onClick = { preview = null; pendingUri = null }) { Text("取消", color = Muted) } },
+        )
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("确认清空所有记录？") },
+            text = {
+                Text(
+                    "此操作不可撤销。\n\n将清除：心情、惊恐发作、担心的事、自评、报告、思维记录、自助练习、就诊摘要，以及今天以前的历史服药记录。\n" +
+                        "将保留：药物与服药方案（每天的服药时间）、今天的服药时点与确认结果、提醒与通知设置、昵称。\n\n" +
+                        "清空前会自动备份整库到本机；如果还想另存一份到手机外，请先取消并点「导出整库」。",
+                    lineHeight = 21.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    busy = true
+                    vm.clearAllRecords { backup ->
+                        busy = false
+                        clearedBackup = backup
+                        clearDone = true
+                    }
+                }) { Text("确认清空", color = com.xinji.mood.ui.WarnRed) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消", color = Muted) } },
+        )
+    }
+
+    if (clearDone) {
+        AlertDialog(
+            onDismissRequest = { clearDone = false },
+            title = { Text("已清空记录") },
+            text = {
+                Text(
+                    "所有记录已清除（今天的服药时点与确认结果保留），药物、服药时间与提醒设置已保留，可以重新开始记录了。" +
+                        (clearedBackup?.let { "\n\n清空前备份已保存到：\n$it" } ?: "\n\n（自动备份未成功，如需要请先导出整库）"),
+                    lineHeight = 21.sp,
+                )
+            },
+            confirmButton = { TextButton(onClick = { clearDone = false }) { Text("知道了", color = Slate) } },
         )
     }
 

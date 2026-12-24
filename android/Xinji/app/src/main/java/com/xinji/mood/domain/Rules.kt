@@ -40,8 +40,15 @@ fun fmtDose(dose: String, unit: String): String {
     val d = dose.trim()
     if (d.isEmpty()) return ""
     val m = Regex("^([0-9]+(?:\\.[0-9]+)?)\\s*(.*)$").find(d) ?: return d
+    val num = m.groupValues[1]
     val tail = m.groupValues[2].trim()
-    return if (tail.isNotEmpty()) d else d + unit.ifBlank { "mg" }
+    val u = unit.trim().ifBlank { "mg" }
+    // 尾部是已知单位（如旧数据里的 "10mg"）按原单位显示；无法识别的尾部（如误录的 "10mh"）按数字 + 方案单位显示
+    return when {
+        tail.isEmpty() -> num + u
+        tail in DOSE_UNITS -> num + tail
+        else -> num + u
+    }
 }
 
 /** 从旧数据或输入里提取纯数字部分（"10mg" -> "10"）。 */

@@ -54,6 +54,9 @@ interface XinjiDao {
     @Update
     suspend fun updatePanic(p: PanicEntity)
 
+    @Query("DELETE FROM panic_episode WHERE id = :id")
+    suspend fun deletePanic(id: Long)
+
     @Query("SELECT * FROM panic_episode WHERE id = :id")
     suspend fun panic(id: Long): PanicEntity?
 
@@ -92,6 +95,9 @@ interface XinjiDao {
 
     @Insert
     suspend fun insertReport(r: ReportEntity): Long
+
+    @Update
+    suspend fun updateReport(r: ReportEntity)
 
     @Query("DELETE FROM report WHERE id = :id")
     suspend fun deleteReport(id: Long)
@@ -205,4 +211,50 @@ interface XinjiDao {
 
     @Query("SELECT * FROM reminder")
     suspend fun reminders(): List<ReminderEntity>
+
+    // 重新开始：清空录入记录（保留 drug / med_plan_version / profile / reminder）
+    @Query("DELETE FROM mood_entry")
+    suspend fun clearMoods()
+
+    @Query("DELETE FROM panic_episode")
+    suspend fun clearPanics()
+
+    @Query("DELETE FROM fear_event")
+    suspend fun clearFears()
+
+    @Query("DELETE FROM assessment")
+    suspend fun clearAssessments()
+
+    @Query("DELETE FROM report")
+    suspend fun clearReports()
+
+    @Query("DELETE FROM thought_record")
+    suspend fun clearThoughts()
+
+    @Query("DELETE FROM practice_log")
+    suspend fun clearPractices()
+
+    @Query("DELETE FROM visit_summary")
+    suspend fun clearSummaries()
+
+    @Query("DELETE FROM crisis_event")
+    suspend fun clearCrises()
+
+    @Query("DELETE FROM med_log")
+    suspend fun clearMedLogs()
+
+    /** 只清理早于某时刻的服药记录（保留当天已生成的时点与确认结果）。 */
+    @Query("DELETE FROM med_log WHERE scheduledAt < :before")
+    suspend fun clearMedLogsBefore(before: Long)
+
+    @Query("DELETE FROM settings WHERE `key` = :key")
+    suspend fun deleteSetting(key: String)
+
+    /** 让在用的药物方案从此刻起重新生成服药记录（不补记今天更早的已过时点）。 */
+    @Query("UPDATE med_plan_version SET createdAt = :ts WHERE endDate IS NULL AND changeType != 'stop'")
+    suspend fun restartActivePlans(ts: Long)
+
+    /** 清空历史记录时把所有方案（含已封存旧方案）的记录生成起点推到今天零点，避免生成报告时回填旧方案的漏服记录。 */
+    @Query("UPDATE med_plan_version SET createdAt = :ts")
+    suspend fun setAllPlansCreatedAt(ts: Long)
 }

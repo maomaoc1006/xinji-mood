@@ -377,8 +377,14 @@ fun ThoughtScreen(vm: AppViewModel, thoughtId: Long, go: (String) -> Unit, back:
             Field("如果朋友遇到同样的事，你会怎么对他说？", balanced, { balanced = it }, singleLine = false, maxChars = 600)
             LabeledSlider("现在再感受一下，情绪强度（0–100）", emotionAfter ?: intensity, { emotionAfter = it }, 0..100)
         }
-        PrimaryButton("完成并保存", { vm.saveThought(build("done")) { back() } })
-        TextButton(onClick = { vm.saveThought(build("draft")) { back() } }, modifier = Modifier.fillMaxWidth()) {
+        val allBlank = listOf(situation, autoThought, emotionText, evidenceFor, evidenceAgainst, balanced).all { it.isBlank() }
+        PrimaryButton("完成并保存", {
+            if (allBlank) vm.say("至少填写一项再保存") else vm.saveThought(build("done")) { back() }
+        })
+        TextButton(
+            onClick = { if (allBlank) vm.say("至少填写一项再存草稿") else vm.saveThought(build("draft")) { back() } },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Text("先存草稿", color = Slate, fontSize = 14.sp)
         }
     }
