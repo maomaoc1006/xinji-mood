@@ -1,11 +1,12 @@
 package com.xinji.mood.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,22 +16,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,9 +47,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -54,23 +56,29 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import com.xinji.mood.R
 import com.xinji.mood.domain.RiskLevel
-import com.xinji.mood.domain.fmt1
+import com.xinji.mood.domain.SELF_HELP
+import com.xinji.mood.domain.Suggestion
+import com.xinji.mood.domain.fmtDate
 
 fun riskColor(level: RiskLevel): Color = when (level) {
     RiskLevel.RED -> WarnRed
     RiskLevel.ORANGE2 -> WarnOrange
-    RiskLevel.ORANGE1 -> Color(0xFFC98A2B)
+    RiskLevel.ORANGE1 -> Color(0xFF864A0E)
     RiskLevel.YELLOW -> WarnYellow
     RiskLevel.GREEN -> GoodGreen
 }
@@ -91,15 +99,16 @@ fun PageColumn(content: @Composable ColumnScope.() -> Unit) {
 fun SectionCard(
     title: String? = null,
     modifier: Modifier = Modifier,
+    background: Color = Color.White,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = background),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (title != null) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.SemiBold)
             }
@@ -111,26 +120,27 @@ fun SectionCard(
 @Composable
 fun SelectChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
+        modifier = modifier.semantics { this.selected = selected },
+        shape = RoundedCornerShape(24.dp),
         color = if (selected) Slate else Color.White,
         tonalElevation = 0.dp,
-        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD8E0E3)),
+        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         onClick = onClick,
     ) {
         Text(
             text,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            textAlign = TextAlign.Center,
             color = if (selected) Color.White else Ink,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             fontSize = 14.sp,
         )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChipRow(items: List<String>, selected: Set<String>, onToggle: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    ChoiceRow {
         items.forEach { item ->
             SelectChip(item, item in selected, onClick = { onToggle(item) })
         }
@@ -154,10 +164,11 @@ fun RiskBadge(level: RiskLevel) {
 fun LabeledSlider(label: String, value: Int, onChange: (Int) -> Unit, range: IntRange = 0..10) {
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, color = Ink, fontSize = 14.sp)
+            Text(label, Modifier.weight(1f), color = Ink, fontSize = 14.sp)
             Text("$value", color = Slate, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
         Slider(
+            colors = SliderDefaults.colors(inactiveTrackColor = PaleBlue, inactiveTickColor = Slate),
             value = value.toFloat(),
             onValueChange = { onChange(it.toInt()) },
             valueRange = range.first.toFloat()..range.last.toFloat(),
@@ -167,13 +178,19 @@ fun LabeledSlider(label: String, value: Int, onChange: (Int) -> Unit, range: Int
 }
 
 @Composable
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun PrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    background: Color = Slate,
+) {
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(48.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Slate, contentColor = Color.White),
+        colors = ButtonDefaults.buttonColors(containerColor = background, contentColor = Color.White),
     ) { Text(text, fontSize = 15.sp) }
 }
 
@@ -182,7 +199,7 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     androidx.compose.material3.OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(46.dp),
+        modifier = modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(12.dp),
     ) { Text(text, fontSize = 14.sp, color = Slate) }
 }
@@ -228,7 +245,7 @@ fun ConfirmDialog(title: String, text: String, okText: String = "确认", onOk: 
 fun InfoRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, color = Muted, fontSize = 14.sp)
-        Text(value, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End)
+        Text(value, Modifier.weight(1f).padding(start = 12.dp), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End)
     }
 }
 
@@ -252,15 +269,19 @@ fun LineChart(
     }
     Surface(color = Color.White, shape = RoundedCornerShape(12.dp), modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
+            val dailyColor = Slate
+            val averageColor = Slate.copy(alpha = .66f)
+            val gridColor = MaterialTheme.colorScheme.outlineVariant
             Canvas(Modifier.fillMaxWidth().height(150.dp)) {
                 val w = size.width; val h = size.height
-                val padL = 6f; val padR = 6f; val padT = 8f; val padB = 8f
+                val padL = 4.dp.toPx(); val padR = padL
+                val padT = 5.dp.toPx(); val padB = padT
                 val n = daily.size.coerceAtLeast(2)
                 fun x(i: Int) = padL + (w - padL - padR) * i / (n - 1)
                 fun y(v: Double) = padT + (h - padT - padB) * (1f - (v / 10.0).toFloat())
                 // grid lines at 0, 5, 10
                 listOf(0.0, 5.0, 10.0).forEach { g ->
-                    drawLine(Color(0xFFE7EDEF), Offset(0f, y(g)), Offset(w, y(g)), strokeWidth = 1f)
+                    drawLine(gridColor, Offset(0f, y(g)), Offset(w, y(g)), strokeWidth = 1f)
                 }
                 fun drawSeries(series: List<Pair<Long, Double?>>, color: Color, dashed: Boolean) {
                     val path = Path()
@@ -270,43 +291,43 @@ fun LineChart(
                         if (v != null) {
                             val px = x(i); val py = y(v)
                             if (!started) { path.moveTo(px, py); started = true } else path.lineTo(px, py)
+                        } else {
+                            started = false
                         }
                     }
                     drawPath(
                         path, color,
                         style = Stroke(
-                            width = 2.4f, cap = StrokeCap.Round,
-                            pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) else null,
+                            width = 1.6.dp.toPx(), cap = StrokeCap.Round,
+                            pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())) else null,
                         ),
                     )
                     series.forEachIndexed { i, p ->
                         val v = p.second
-                        if (v != null) drawCircle(color, radius = 3.2f, center = Offset(x(i), y(v)))
+                        if (v != null) drawCircle(color, radius = if (dashed) 1.6.dp.toPx() else 3.dp.toPx(), center = Offset(x(i), y(v)))
                     }
                 }
-                drawSeries(ma7, SoftBlue, true)
-                drawSeries(daily, Slate, false)
+                drawSeries(ma7, averageColor, true)
+                drawSeries(daily, dailyColor, false)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(14.dp).height(3.dp).background(Slate))
-                Text("  每日平均强度", fontSize = 12.sp, color = Muted)
-                Spacer(Modifier.width(14.dp))
-                Box(Modifier.width(14.dp).height(3.dp).background(SoftBlue))
-                Text("  7 日移动平均", fontSize = 12.sp, color = Muted)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(fmtDate(daily.first().first), style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text(fmtDate(daily.last().first), style = MaterialTheme.typography.bodySmall, color = Muted)
+            }
+            ChoiceRow {
+                listOf("每日平均强度" to dailyColor, "7 日移动平均" to averageColor).forEach { (label, color) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(14.dp).height(3.dp).background(color))
+                        Text("  $label", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                }
             }
             Text(
-                "纵轴 0–10；数值来自每日情绪强度均值，无记录日不补 0。",
-                fontSize = 11.sp, color = Muted, modifier = Modifier.padding(top = 4.dp),
+                "情绪强度 0–10 分，未记录的日期留空。",
+                fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp),
             )
         }
     }
-}
-
-@Composable
-fun TrendText(daily: List<Pair<Long, Double?>>): String {
-    val valid = daily.mapNotNull { it.second }
-    if (valid.isEmpty()) return "—"
-    return "日均强度范围 ${fmt1(valid.min())}–${fmt1(valid.max())}"
 }
 
 /** 下拉选择框：点开后从列表里选一个值。 */
@@ -334,7 +355,7 @@ private fun TimeUnitDropdown(
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = Color.White,
-            border = BorderStroke(1.dp, Color(0xFFD8E0E3)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             onClick = { expanded = true },
         ) {
             Row(
@@ -387,11 +408,11 @@ fun TimePickerDialog(title: String, initial: String, onDismiss: () -> Unit, onCo
                 Text(title, fontSize = 16.sp, color = Ink, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("小时", fontSize = 12.sp, color = Muted)
+                        Text("小时", fontSize = 13.sp, color = Muted)
                         TimeUnitDropdown("%02d".format(hour), hours, { hour = it.toInt() })
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("分钟", fontSize = 12.sp, color = Muted)
+                        Text("分钟", fontSize = 13.sp, color = Muted)
                         TimeUnitDropdown("%02d".format(minute), minutes, { minute = it.toInt() })
                     }
                 }
@@ -414,7 +435,7 @@ fun TimeField(label: String, time: String, onClick: () -> Unit, modifier: Modifi
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFD8E0E3)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         onClick = onClick,
     ) {
         Row(
@@ -423,10 +444,11 @@ fun TimeField(label: String, time: String, onClick: () -> Unit, modifier: Modifi
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(label, fontSize = 12.sp, color = Muted)
+                Text(label, fontSize = 13.sp, color = Muted)
                 Text(time.ifBlank { "--:--" }, fontSize = 17.sp, color = Ink, fontWeight = FontWeight.Medium)
             }
-            Text("$hint ›", fontSize = 13.sp, color = Slate)
+            Text(hint, fontSize = 13.sp, color = Slate)
+            Chevron()
         }
     }
 }
@@ -454,4 +476,59 @@ fun rememberResumeTick(): Int {
         onDispose { owner?.lifecycle?.removeObserver(obs) }
     }
     return tick
+}
+
+@Composable
+fun Chevron() {
+    Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(18.dp), tint = Muted)
+}
+
+@Composable
+fun SuggestedPractices(items: List<Suggestion>, go: (String) -> Unit) {
+    val reasons = items.map { it.reason }.distinct()
+    if (reasons.size == 1) Text(reasons.first(), color = Muted, style = MaterialTheme.typography.bodySmall)
+    items.forEach { item ->
+        val thought = item.contentId == "thought_record"
+        val title = if (thought) "思维记录表" else SELF_HELP.firstOrNull { it.id == item.contentId }?.title ?: item.contentId
+        val route = if (thought) "thought/0" else "practice/${item.contentId}"
+        Row(
+            Modifier.fillMaxWidth().clickable { go(route) }.heightIn(min = 48.dp).padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Ink, fontWeight = FontWeight.Medium)
+                if (reasons.size > 1) Text(item.reason, color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Chevron()
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ChoiceRow(content: @Composable () -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) { content() }
+}
+
+@Composable
+fun ChoiceGrid(labels: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Use the scaled label width to reduce columns on small screens or at large font sizes.
+        val textWidth = with(LocalDensity.current) { (labels.maxOf { it.length } * 14).sp.toDp() }
+        val columns = ((maxWidth + 8.dp) / (textWidth + 30.dp)).toInt().coerceIn(1, 4)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            labels.indices.chunked(columns).forEach { indices ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    indices.forEach { index ->
+                        SelectChip(labels[index], selectedIndex == index, { onSelect(index) }, Modifier.weight(1f))
+                    }
+                    repeat(columns - indices.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
 }

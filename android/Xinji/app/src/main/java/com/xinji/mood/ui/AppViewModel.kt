@@ -76,9 +76,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun bootCollectors() {
         collectSafely(repo.profileFlow) { v -> state.update { it.copy(profile = v) } }
         collectSafely(repo.settingsFlow) { v ->
+            val settings = v.associate { it.key to it.value }
+            val reschedule = !settingsLoaded || state.value.settings - THEME_KEY != settings - THEME_KEY
             settingsLoaded = true
-            state.update { it.copy(settings = v.associate { s -> s.key to s.value }) }
-            syncReminders()
+            state.update { it.copy(settings = settings) }
+            if (reschedule) syncReminders()
         }
         collectSafely(repo.moodsFlow) { v ->
             moodsLoaded = true

@@ -1,28 +1,25 @@
 package com.xinji.mood.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,7 +34,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +46,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.xinji.mood.R
 import com.xinji.mood.ui.screens.AboutScreen
 import com.xinji.mood.ui.screens.AssessResultScreen
 import com.xinji.mood.ui.screens.AssessRunScreen
@@ -73,14 +72,14 @@ import com.xinji.mood.ui.screens.SummaryScreen
 import com.xinji.mood.ui.screens.ThoughtScreen
 import kotlinx.coroutines.delay
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
+private data class Tab(val route: String, val label: String, val icon: Int)
 
 private val TABS = listOf(
-    Tab("home", "今天", Icons.Default.Home),
-    Tab("records", "记录", Icons.Default.List),
-    Tab("selfhelp", "自助", Icons.Default.Favorite),
-    Tab("reports", "报告", Icons.Default.DateRange),
-    Tab("me", "我的", Icons.Default.Person),
+    Tab("home", "今天", R.drawable.ic_home),
+    Tab("records", "记录", R.drawable.ic_journal),
+    Tab("selfhelp", "自助", R.drawable.ic_air),
+    Tab("reports", "报告", R.drawable.ic_chart),
+    Tab("me", "我的", R.drawable.ic_profile),
 )
 
 private fun titleFor(route: String): String = when {
@@ -114,6 +113,13 @@ private fun isTabRoute(route: String): Boolean = route in setOf("home", "records
 @Composable
 fun XinjiApp(vm: AppViewModel = viewModel()) {
     val state by vm.state.collectAsState()
+    XinjiTheme(MoodTheme.from(state.settings[THEME_KEY])) {
+        AppContent(vm, state)
+    }
+}
+
+@Composable
+private fun AppContent(vm: AppViewModel, state: AppState) {
     val message by vm.message.collectAsState()
 
     if (!state.booted || state.settings.isEmpty()) {
@@ -147,24 +153,24 @@ fun XinjiApp(vm: AppViewModel = viewModel()) {
                         .fillMaxWidth()
                         .background(Mist)
                         .statusBarsPadding()
-                        .height(50.dp)
+                        .heightIn(min = 54.dp)
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (!isTabRoute(route)) {
                         IconButton(onClick = { nav.popBackStack() }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "返回", tint = Ink)
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = Ink)
                         }
                     } else {
                         Spacer(Modifier.width(10.dp))
                     }
                     Text(
                         titleFor(route),
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleLarge,
                         color = Ink,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Spacer(Modifier.weight(1f))
                     if (route == "home" || route == "records") {
                         TextButton(onClick = { nav.navigate("help") }) {
                             Text("需要帮助", color = WarnOrange, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -172,7 +178,10 @@ fun XinjiApp(vm: AppViewModel = viewModel()) {
                     }
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth().imePadding()) {
+            Box(
+                Modifier.weight(1f).fillMaxWidth().imePadding()
+                    .then(if (isTabRoute(route)) Modifier else Modifier.navigationBarsPadding()),
+            ) {
                 NavHost(navController = nav, startDestination = "home") {
                     // 自评结果页替换掉答题页，返回时不会回到已提交的答题界面
                     val go: (String) -> Unit = { target ->
@@ -281,18 +290,22 @@ private fun TabBar(current: String, onSelect: (String) -> Unit) {
             .fillMaxWidth()
             .background(Color.White)
             .navigationBarsPadding()
-            .height(58.dp),
+            .heightIn(min = 68.dp).height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TABS.forEach { tab ->
             val selected = tab.route == current
             Column(
-                Modifier.weight(1f).fillMaxSize().clickable { onSelect(tab.route) },
+                Modifier.weight(1f).fillMaxSize().selectable(selected, role = Role.Tab) { onSelect(tab.route) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(tab.icon, contentDescription = tab.label, tint = if (selected) Slate else Muted)
-                Text(tab.label, fontSize = 11.sp, color = if (selected) Slate else Muted, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                Icon(
+                    painterResource(tab.icon), contentDescription = null, tint = if (selected) Slate else Muted,
+                    modifier = Modifier.background(if (selected) PaleBlue else Color.Transparent, RoundedCornerShape(18.dp))
+                        .padding(horizontal = 12.dp, vertical = 3.dp),
+                )
+                Text(tab.label, style = MaterialTheme.typography.labelSmall, color = if (selected) Slate else Muted, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
     }

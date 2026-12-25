@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title">
+  <title id="title">心迹 · 心的轨迹</title>
+  <rect width="512" height="512" rx="104" fill="#21645F"/>
+  <g id="mark" transform="translate(-4 -10)">
+    <path d="M166 419 C240 379 373 275 362 171 C354 95 272 106 224 177 C194 221 188 264 218 264 C250 264 245 220 223 177 C180 102 95 111 77 194 C56 291 170 396 270 380 C333 370 375 324 442 324" fill="none" stroke="#FFF8E9" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="442" cy="324" r="20" fill="#FFB46B"/>
+  </g>
+</svg>

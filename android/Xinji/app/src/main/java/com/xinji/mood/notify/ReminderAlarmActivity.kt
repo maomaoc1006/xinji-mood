@@ -14,8 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -30,10 +33,12 @@ import com.xinji.mood.data.Repo
 import com.xinji.mood.domain.fmtTime
 import com.xinji.mood.ui.Ink
 import com.xinji.mood.ui.Mist
+import com.xinji.mood.ui.MoodTheme
 import com.xinji.mood.ui.Muted
 import com.xinji.mood.ui.PrimaryButton
 import com.xinji.mood.ui.SecondaryButton
 import com.xinji.mood.ui.Slate
+import com.xinji.mood.ui.THEME_KEY
 import com.xinji.mood.ui.XinjiTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -59,8 +64,10 @@ class ReminderAlarmActivity : ComponentActivity() {
         } else "记一下此刻的心情"
         val text = if (kind == "med") "到服药时间了，点「已服用」记录，或打开应用核对。" else "花一分钟记下此刻的感受，帮你看清最近的变化。"
 
+        val settings = Repo(applicationContext).settingsFlow
         setContent {
-            XinjiTheme {
+            val preferences by settings.collectAsState(initial = emptyList())
+            XinjiTheme(MoodTheme.from(preferences.find { it.key == THEME_KEY }?.value)) {
                 AlarmScreen(
                     kind = kind,
                     title = title,
@@ -113,7 +120,7 @@ private fun AlarmScreen(
     }
     Surface(Modifier.fillMaxSize(), color = Mist) {
         Column(
-            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 28.dp, vertical = 40.dp),
+            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -132,7 +139,7 @@ private fun AlarmScreen(
                 SecondaryButton("知道了", onDismiss, Modifier.fillMaxWidth())
             }
             Spacer(Modifier.height(8.dp))
-            Text("来自「心迹」的本地提醒，不联网", fontSize = 12.sp, color = Muted)
+            Text("来自「心迹」的本地提醒，不联网", fontSize = 13.sp, color = Muted)
         }
     }
 }

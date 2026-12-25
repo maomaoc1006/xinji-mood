@@ -7,24 +7,28 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,31 +43,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.xinji.mood.R
 import com.xinji.mood.domain.DAY_MS
 import com.xinji.mood.domain.MISSED_REASONS
-import com.xinji.mood.domain.SELF_HELP
 import com.xinji.mood.domain.Texts
 import com.xinji.mood.domain.evalRisk
 import com.xinji.mood.domain.fmtDate
 import com.xinji.mood.domain.suggest
 import com.xinji.mood.ui.AppViewModel
-import com.xinji.mood.ui.EmptyHint
-import com.xinji.mood.ui.PageColumn
-import com.xinji.mood.ui.PrimaryButton
-import com.xinji.mood.ui.RiskBadge
-import com.xinji.mood.ui.SectionCard
-import com.xinji.mood.ui.rememberResumeTick
-import com.xinji.mood.ui.SelectChip
-import com.xinji.mood.ui.Slate
+import com.xinji.mood.ui.Chevron
+import com.xinji.mood.ui.ChoiceRow
 import com.xinji.mood.ui.Ink
 import com.xinji.mood.ui.Mist
 import com.xinji.mood.ui.Muted
+import com.xinji.mood.ui.PageColumn
+import com.xinji.mood.ui.PaleBlue
+import com.xinji.mood.ui.PrimaryButton
+import com.xinji.mood.ui.RiskBadge
+import com.xinji.mood.ui.SectionCard
+import com.xinji.mood.ui.SelectChip
+import com.xinji.mood.ui.Slate
+import com.xinji.mood.ui.SuggestedPractices
 import com.xinji.mood.ui.WarnOrange
+import com.xinji.mood.ui.rememberResumeTick
 import com.xinji.mood.ui.riskColor
 
 fun openDial(context: android.content.Context, number: String) {
@@ -81,12 +89,9 @@ fun SkipReasonDialog(onPick: (String) -> Unit, onDismiss: () -> Unit) {
         title = { Text("漏服或跳过的原因") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("记录原因只是帮你和医生看清情况，不是责备。", fontSize = 13.sp, color = Muted)
-                MISSED_REASONS.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { (code, label) ->
-                            SelectChip(label, selected == code, { selected = code })
-                        }
+                ChoiceRow {
+                    MISSED_REASONS.forEach { (code, label) ->
+                        SelectChip(label, selected == code, { selected = code })
                     }
                 }
             }
@@ -103,12 +108,14 @@ fun SkipReasonDialog(onPick: (String) -> Unit, onDismiss: () -> Unit) {
 
 @Composable
 fun FirstRunScreen(vm: AppViewModel) {
-    Box(Modifier.fillMaxSize().background(Mist).statusBarsPadding().padding(28.dp)) {
+    Box(Modifier.fillMaxSize().background(Mist).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(28.dp)) {
         Column(
             Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            Image(painterResource(R.drawable.ic_heart_trace), null, Modifier.size(84.dp).background(Color(0xFF21645F), RoundedCornerShape(20.dp)))
+            Spacer(Modifier.height(16.dp))
             Text("心迹", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(10.dp))
             Text("情绪与焦虑自助记录", fontSize = 15.sp, color = Muted)
@@ -119,11 +126,11 @@ fun FirstRunScreen(vm: AppViewModel) {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "本应用不联网、不提供自动备份；所有内容仅供参考，不构成医疗建议。",
+                "心迹不自动备份。内容仅供参考，不构成医疗建议。",
                 fontSize = 13.sp, color = Muted, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(36.dp))
-            PrimaryButton("知道了", { vm.finishFirstRun() })
+            PrimaryButton("开始使用", { vm.finishFirstRun() })
         }
     }
 }
@@ -165,22 +172,26 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
     val showMeds = (activePlans.isNotEmpty() || todayLogs.any { it.status != "pending" }) && state.settings["first_run_done"] == "1"
 
     PageColumn {
-        // 1. status card
-        SectionCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!risk.insufficient || risk.level.isOrangePlus) RiskBadge(risk.level)
-                Spacer(Modifier.width(10.dp))
-                Text("过去 14 天", fontSize = 13.sp, color = Muted)
+        val limited = risk.insufficient && !risk.level.isOrangePlus
+        SectionCard(background = if (risk.level.isOrangePlus) Color.White else PaleBlue) {
+            ChoiceRow {
+                if (!limited) RiskBadge(risk.level)
+                Text("过去 14 天", Modifier.padding(vertical = if (limited) 0.dp else 4.dp), fontSize = 13.sp, color = Muted)
             }
-            Text(
-                if (risk.insufficient && !risk.level.isOrangePlus) "记录还不足 3 天，先多记几天，结论仅供参考。" else risk.advice,
-                fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium, lineHeight = 22.sp,
-            )
+            if (limited) {
+                Text(
+                    if (risk.recordDays == 0) "还没有记录" else "已记录 ${risk.recordDays} 天",
+                    fontSize = 17.sp, color = Ink, fontWeight = FontWeight.SemiBold,
+                )
+                if (risk.signals.isEmpty()) Text("记录不足 3 天，暂不显示评估结论。", fontSize = 13.sp, color = Muted)
+            } else {
+                Text(risk.advice, fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium, lineHeight = 22.sp)
+            }
             if (risk.signals.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    risk.signals.forEach { s -> Text("· $s", fontSize = 13.sp, color = Muted, lineHeight = 19.sp) }
+                    risk.signals.forEach { s -> Text("· $s", fontSize = 13.sp, color = Muted, lineHeight = 20.sp) }
                 }
-            } else if (risk.recordDays > 0) {
+            } else if (!limited && risk.recordDays > 0 && !risk.level.isOrangePlus) {
                 Text("近期记录里没有看到需要就医提示的信号。", fontSize = 13.sp, color = Muted)
             }
             if (risk.level.isOrangePlus) {
@@ -189,23 +200,23 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
                         shape = RoundedCornerShape(10.dp), color = riskColor(risk.level).copy(alpha = 0.12f),
                         modifier = Modifier.weight(1f).clickable { go("reports") },
                     ) {
-                        Text("看最近报告", Modifier.padding(vertical = 10.dp), textAlign = TextAlign.Center, color = riskColor(risk.level), fontSize = 14.sp)
+                        Text("最近报告", Modifier.padding(vertical = 14.dp), textAlign = TextAlign.Center, color = riskColor(risk.level), fontSize = 14.sp)
                     }
                     Surface(
                         shape = RoundedCornerShape(10.dp), color = riskColor(risk.level).copy(alpha = 0.12f),
                         modifier = Modifier.weight(1f).clickable { go("summary") },
                     ) {
-                        Text("就诊摘要", Modifier.padding(vertical = 10.dp), textAlign = TextAlign.Center, color = riskColor(risk.level), fontSize = 14.sp)
+                        Text("就诊摘要", Modifier.padding(vertical = 14.dp), textAlign = TextAlign.Center, color = riskColor(risk.level), fontSize = 14.sp)
                     }
                 }
             }
         }
 
         // 2. quick actions
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            QuickTile("记心情", "今天的情绪", Modifier.weight(1f)) { go("mood_new") }
-            QuickTile("正在发作", "极简三键", Modifier.weight(1f), accent = WarnOrange) { go("panic_active") }
-            QuickTile("担心的事", "记下来", Modifier.weight(1f)) { go("fear_new") }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max)) {
+            QuickTile("记心情", R.drawable.ic_mood, Modifier.weight(1f)) { go("mood_new") }
+            QuickTile("正在发作", R.drawable.ic_pulse, Modifier.weight(1f), accent = WarnOrange) { go("panic_active") }
+            QuickTile("担心的事", R.drawable.ic_worry, Modifier.weight(1f)) { go("fear_new") }
         }
 
         // 3. today's meds
@@ -237,7 +248,7 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
                                     "missed" -> "漏服（未确认）"
                                     else -> "待确认"
                                 },
-                                fontSize = 12.sp, color = Muted,
+                                fontSize = 13.sp, color = Muted,
                             )
                         }
                         when (log.status) {
@@ -250,35 +261,21 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
                     }
                 }
                 TextButton(onClick = { go("meds") }) { Text("管理用药与方案", color = Slate, fontSize = 13.sp) }
-                Text(Texts.MED_ADVICE, fontSize = 12.sp, color = Muted)
+                Text(Texts.MED_ADVICE, fontSize = 13.sp, color = Muted)
             }
         }
 
         // 4. suggestions
         if (!risk.level.isOrangePlus) {
-            SectionCard("现在可以试试") {
+            SectionCard("推荐练习") {
                 if (suggestions.isEmpty()) {
-                    Text("还没有足够的记录来给出推荐，先去记一条吧。", fontSize = 13.sp, color = Muted)
+                    Text("暂无推荐", fontSize = 13.sp, color = Muted)
                 }
-                suggestions.forEach { s ->
-                    val route = if (s.contentId == "thought_record") "thought/0" else "practice/${s.contentId}"
-                    val title = if (s.contentId == "thought_record") "思维记录表"
-                    else SELF_HELP.firstOrNull { it.id == s.contentId }?.title ?: s.contentId
-                    Row(
-                        Modifier.fillMaxWidth().clickable { go(route) }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(title, fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium)
-                            Text(s.reason, fontSize = 12.sp, color = Muted)
-                        }
-                        Text("去练习 ›", fontSize = 13.sp, color = Slate)
-                    }
-                }
+                SuggestedPractices(suggestions, go)
             }
         } else {
             SectionCard {
-                Text("当前建议优先安排就医评估，这一阶段不推送自助训练。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
+                Text("建议优先安排就医评估，暂不推荐自助训练。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
             }
         }
 
@@ -291,10 +288,10 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
             val phqDue = lastPhq == null || now - lastPhq.takenAt >= 14 * DAY_MS
             val gadDue = lastGad == null || now - lastGad.takenAt >= 14 * DAY_MS
             if (phqDue) {
-                TodoRow("PHQ-9 自评", if (lastPhq == null) "还没有做过基线自评" else "距上次已超过 14 天") { go("assess_run/PHQ9") }
+                TodoRow("PHQ-9 抑郁自评", if (lastPhq == null) "首次自评" else "距上次已超过 14 天") { go("assess_run/PHQ9") }
             }
             if (gadDue) {
-                TodoRow("GAD-7 自评", if (lastGad == null) "还没有做过基线自评" else "距上次已超过 14 天") { go("assess_run/GAD7") }
+                TodoRow("GAD-7 焦虑自评", if (lastGad == null) "首次自评" else "距上次已超过 14 天") { go("assess_run/GAD7") }
             }
             val latestReport = state.reports.firstOrNull()
             val reportDone = latestReport == null || state.settings["last_report_seen"] == latestReport.id.toString()
@@ -305,7 +302,7 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
                 ) { go("report/${latestReport.id}") }
             }
             if (!phqDue && !gadDue && reportDone) {
-                Text("两周内的自评已完成。继续记录，等这一期结束后会自动生成报告。", fontSize = 13.sp, color = Muted)
+                Text("本期自评已完成。", fontSize = 13.sp, color = Muted)
             }
         }
     }
@@ -316,12 +313,15 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
 }
 
 @Composable
-private fun QuickTile(label: String, hint: String, modifier: Modifier = Modifier, accent: Color = Slate, onClick: () -> Unit) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(14.dp), color = Color.White, onClick = onClick) {
-        Column(Modifier.padding(vertical = 12.dp, horizontal = 12.dp)) {
-            Text(label, fontSize = 15.sp, color = accent, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(2.dp))
-            Text(hint, fontSize = 11.sp, color = Muted)
+private fun QuickTile(label: String, icon: Int, modifier: Modifier = Modifier, accent: Color = Slate, onClick: () -> Unit) {
+    Surface(modifier = modifier.fillMaxHeight(), shape = RoundedCornerShape(16.dp), color = Color.White, onClick = onClick) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(painterResource(icon), null, tint = accent)
+            Text(label, fontSize = 14.sp, color = accent, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
     }
 }
@@ -331,9 +331,9 @@ private fun TodoRow(title: String, subtitle: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 14.sp, color = Ink, fontWeight = FontWeight.Medium)
-            Text(subtitle, fontSize = 12.sp, color = Muted)
+            Text(subtitle, fontSize = 13.sp, color = Muted)
         }
-        Text("去完成 ›", fontSize = 13.sp, color = Slate)
+        Chevron()
     }
 }
 
@@ -342,9 +342,8 @@ fun HelpScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
     PageColumn {
         SectionCard {
             Text(Texts.CRISIS_HEAD, fontSize = 16.sp, color = Ink, lineHeight = 24.sp)
-            Text("你可以按下面的顺序，选择现在做得到的一件事。", fontSize = 13.sp, color = Muted)
         }
-        PrimaryButton("有伤害自己的念头", { go("crisis"); vm.markSelfHarm() })
+        PrimaryButton("有伤害自己的念头", { go("crisis"); vm.markSelfHarm() }, background = WarnOrange)
         Surface(
             shape = RoundedCornerShape(12.dp), color = Color.White,
             modifier = Modifier.fillMaxWidth().clickable { go("panic_active") },
@@ -365,7 +364,7 @@ fun HelpScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
 fun CrisisScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
     val ctx = LocalContext.current
     Column(
-        Modifier.fillMaxSize().background(Mist).padding(horizontal = 24.dp, vertical = 20.dp),
+        Modifier.fillMaxSize().background(Mist).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(Texts.CRISIS_HEAD, fontSize = 20.sp, color = Ink, fontWeight = FontWeight.SemiBold, lineHeight = 30.sp)
@@ -376,8 +375,8 @@ fun CrisisScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
         ) {
             Column(Modifier.padding(20.dp)) {
                 Text("全国心理援助热线", fontSize = 13.sp, color = Muted)
-                Text(Texts.HOTLINE, fontSize = 40.sp, color = Slate, fontWeight = FontWeight.Bold)
-                Text("点击号码，通过系统拨号盘拨打", fontSize = 12.sp, color = Muted)
+                Text(Texts.HOTLINE, fontSize = 40.sp, color = WarnOrange, fontWeight = FontWeight.Bold)
+                Text("点击号码，通过系统拨号盘拨打", fontSize = 13.sp, color = Muted)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -392,7 +391,7 @@ fun CrisisScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
         }
         Text(Texts.HOTLINE_FALLBACK, fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(8.dp))
-        Text("本应用不会自动拨号、发送短信或通知任何人；是否拨出由你在系统拨号盘中决定。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+        Text("本应用不会自动拨号、发送短信或通知任何人；是否拨出由你在系统拨号盘中决定。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
         Spacer(Modifier.weight(1f))
         TextButton(onClick = back, modifier = Modifier.fillMaxWidth()) { Text("返回", color = Slate, fontSize = 16.sp) }
     }

@@ -2,7 +2,6 @@ package com.xinji.mood.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -33,6 +32,7 @@ import com.xinji.mood.domain.endOfDay
 import com.xinji.mood.domain.joinList
 import com.xinji.mood.domain.startOfDay
 import com.xinji.mood.ui.AppViewModel
+import com.xinji.mood.ui.ChoiceRow
 import com.xinji.mood.ui.Field
 import com.xinji.mood.ui.Ink
 import com.xinji.mood.ui.Muted
@@ -40,12 +40,12 @@ import com.xinji.mood.ui.PageColumn
 import com.xinji.mood.ui.PrimaryButton
 import com.xinji.mood.ui.SectionCard
 import com.xinji.mood.ui.SelectChip
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SummarySwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -128,22 +128,22 @@ fun SummaryScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
 
     PageColumn {
         SectionCard("时间范围") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoiceRow {
                 listOf(14, 30, 60, 90).forEach { d ->
                     SelectChip("$d 天", windowDays == d, { windowDays = d })
                 }
             }
-            Text("默认最近 30 天；生成后可随时调整范围重新导出。", fontSize = 12.sp, color = Muted)
+            Text("可调整时间范围后重新导出。", fontSize = 13.sp, color = Muted)
         }
-        SectionCard("隐私开关") {
+        SectionCard("摘要中包含的内容") {
             SummarySwitchRow("包含自由文本备注", includeNote) { includeNote = it }
             SummarySwitchRow("包含担心事件的具体描述", includeFear) { includeFear = it }
             SummarySwitchRow("包含药物名称", includeMedName) { includeMedName = it }
-            Text("开关只控制对应字段。请在导出前检查昵称、备注和给医生的话中是否含有不想分享的信息。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+            Text("开关只控制对应字段。请在导出前检查昵称、备注和给医生的话中是否含有不想分享的信息。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
         }
-        SectionCard("给医生的话（选填，≤300 字）") {
-            Field("这次就诊你最想让医生知道的（最多 300 字）", doctorNote, { doctorNote = it }, singleLine = false, maxChars = 300)
-            Text("${doctorNote.length}/300", fontSize = 11.sp, color = Muted, modifier = Modifier.fillMaxWidth())
+        SectionCard("给医生的话（选填）") {
+            Field("想让医生了解的情况", doctorNote, { doctorNote = it }, singleLine = false, maxChars = 300)
+            Text("${doctorNote.length}/300", fontSize = 13.sp, color = Muted, modifier = Modifier.fillMaxWidth())
         }
 
         SectionCard("预览") {
@@ -153,7 +153,7 @@ fun SummaryScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
                 Text(sec.heading, fontSize = 14.sp, color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                 sec.lines.forEach { line -> Text(line, fontSize = 13.sp, color = Ink, lineHeight = 21.sp) }
             }
-            Text(doc.footer, fontSize = 11.sp, color = Muted, lineHeight = 17.sp, modifier = Modifier.padding(top = 10.dp))
+            Text(doc.footer, fontSize = 13.sp, color = Muted, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp))
         }
 
         PrimaryButton("导出 PDF", {
@@ -167,6 +167,6 @@ fun SummaryScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
                 vm.say("无法打开文件选择器")
             }
         }, enabled = medLogs != null && pending == null)
-        Text(Texts.SUMMARY_FOOTER + " 导出前请确认已关闭不想让医生看到的内容。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+        Text(Texts.SUMMARY_FOOTER + " 导出前请确认已关闭不想让医生看到的内容。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
     }
 }

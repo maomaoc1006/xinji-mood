@@ -5,12 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,7 +35,7 @@ import com.xinji.mood.domain.fmtClock
 import com.xinji.mood.domain.fmtDateTime
 import com.xinji.mood.domain.suggest
 import com.xinji.mood.ui.AppViewModel
-import com.xinji.mood.ui.EmptyHint
+import com.xinji.mood.ui.Chevron
 import com.xinji.mood.ui.Field
 import com.xinji.mood.ui.Ink
 import com.xinji.mood.ui.LabeledSlider
@@ -48,6 +46,7 @@ import com.xinji.mood.ui.PrimaryButton
 import com.xinji.mood.ui.SecondaryButton
 import com.xinji.mood.ui.SectionCard
 import com.xinji.mood.ui.Slate
+import com.xinji.mood.ui.SuggestedPractices
 import com.xinji.mood.ui.VoiceGuide
 import com.xinji.mood.ui.WarnOrange
 import kotlinx.coroutines.delay
@@ -65,24 +64,11 @@ fun SelfHelpScreen(vm: AppViewModel, go: (String) -> Unit) {
         if (risk.level.isOrangePlus) {
             SectionCard {
                 Text("当前阶段建议优先安排就医评估，暂不推荐自助训练。", fontSize = 14.sp, color = Ink, lineHeight = 22.sp)
-                Text("你仍然可以查看下面的练习，但不必勉强自己完成。", fontSize = 12.sp, color = Muted)
+                Text("你仍然可以查看下面的练习，但不必勉强自己完成。", fontSize = 13.sp, color = Muted)
             }
         } else if (suggestions.isNotEmpty()) {
-            SectionCard("给你的推荐") {
-                suggestions.forEach { s ->
-                    val route = if (s.contentId == "thought_record") "thought/0" else "practice/${s.contentId}"
-                    val title = if (s.contentId == "thought_record") "思维记录表" else SELF_HELP.firstOrNull { it.id == s.contentId }?.title ?: s.contentId
-                    Row(
-                        Modifier.fillMaxWidth().clickable { go(route) }.padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(title, fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium)
-                            Text(s.reason, fontSize = 12.sp, color = Muted)
-                        }
-                        Text("开始 ›", fontSize = 13.sp, color = Slate)
-                    }
-                }
+            SectionCard("推荐练习") {
+                SuggestedPractices(suggestions, go)
             }
         }
 
@@ -93,12 +79,12 @@ fun SelfHelpScreen(vm: AppViewModel, go: (String) -> Unit) {
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("思维记录表", fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium)
-                    Text("把「当时的情境—自动思维—证据—更平衡的想法」一步步写下来", fontSize = 12.sp, color = Muted)
+                    Text("记录情境、想法和证据", fontSize = 13.sp, color = Muted)
                 }
-                Text("写下 ›", fontSize = 13.sp, color = Slate)
+                Chevron()
             }
             if (state.thoughts.isNotEmpty()) {
-                Text("最近的记录", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                Text("最近的记录", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
                 state.thoughts.take(5).forEach { t ->
                     Row(
                         Modifier.fillMaxWidth().clickable { go("thought/${t.id}") }.padding(vertical = 5.dp),
@@ -108,24 +94,22 @@ fun SelfHelpScreen(vm: AppViewModel, go: (String) -> Unit) {
                             (t.situation.ifBlank { t.autoThought }).take(24).ifBlank { "（未填写）" },
                             fontSize = 13.sp, color = Ink, modifier = Modifier.weight(1f),
                         )
-                        Text((if (t.status == "done") "已完成" else "草稿") + " · " + fmtDateTime(t.updatedAt), fontSize = 11.sp, color = Muted)
+                        Text((if (t.status == "done") "已完成" else "草稿") + " · " + fmtDateTime(t.updatedAt), fontSize = 13.sp, color = Muted)
                     }
                 }
             }
         }
 
         SectionCard("即时缓解技术（${SELF_HELP.size} 项）") {
-            Text("不能替代治疗；如果练习时更难受，可以随时停下来。", fontSize = 12.sp, color = Muted)
+            Text("不能替代治疗；如果练习时更难受，可以随时停下来。", fontSize = 13.sp, color = Muted)
             SELF_HELP.forEach { c ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { go("practice/${c.id}") }.padding(vertical = 8.dp),
+                    Modifier.fillMaxWidth().clickable { go("practice/${c.id}") }.padding(vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(c.title, fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium)
-                        Text("${c.minutes} 分钟 · ${c.intro}", fontSize = 12.sp, color = Muted)
-                    }
-                    Text("›", fontSize = 18.sp, color = Muted)
+                    Text(c.title, Modifier.weight(1f), fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium)
+                    Text("${c.minutes} 分钟", Modifier.padding(horizontal = 8.dp), fontSize = 13.sp, color = Muted)
+                    Chevron()
                 }
             }
         }
@@ -217,14 +201,14 @@ fun PracticeScreen(vm: AppViewModel, contentId: String, go: (String) -> Unit, ba
         when (phase) {
             0 -> {
                 SectionCard("开始前") {
-                    Text("现在的难受程度（0–10），练习结束后会再问一次。", fontSize = 13.sp, color = Muted)
+                    Text("练习前后各评一次，范围 0–10。", fontSize = 13.sp, color = Muted)
                     LabeledSlider("难受程度", pre, { pre = it })
                 }
                 if (isVoice) {
-                    Text("语音由手机本地的文字转语音朗读，不联网。建议把音量调到适中，闭上眼睛听；屏幕上会同步显示当前引导文字。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+                    Text("本机离线朗读，同步显示引导文字。请先调好音量。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
                 }
                 PrimaryButton(if (isVoice) "开始语音引导" else "开始练习", { start() })
-                Text("如果现在不适合做练习，可以直接返回。", fontSize = 12.sp, color = Muted)
+                Text("如果现在不适合做练习，可以直接返回。", fontSize = 13.sp, color = Muted)
             }
             1 -> {
                 if (voiceMode && isVoice) {
@@ -237,7 +221,7 @@ fun PracticeScreen(vm: AppViewModel, contentId: String, go: (String) -> Unit, ba
                             Text("请闭上眼睛，跟随声音", fontSize = 13.sp, color = Slate, fontWeight = FontWeight.Medium)
                             Text(fmtClock(now - startedAt), fontSize = 14.sp, color = Slate, fontWeight = FontWeight.Medium)
                         }
-                        Text("第 ${cueIndex + 1} 段 / 共 ${cues.size} 段", fontSize = 12.sp, color = Muted)
+                        Text("第 ${cueIndex + 1} 段 / 共 ${cues.size} 段", fontSize = 13.sp, color = Muted)
                         Text(cue?.text ?: "", fontSize = 19.sp, color = Ink, lineHeight = 30.sp)
                         LinearProgressIndicator(
                             progress = { (doneSec.toFloat() / totalSec).coerceIn(0f, 1f) },
@@ -247,10 +231,10 @@ fun PracticeScreen(vm: AppViewModel, contentId: String, go: (String) -> Unit, ba
                         )
                         Text("本段剩余 ${fmtClock(remaining * 1000L)}", fontSize = 13.sp, color = Muted)
                         if (guide?.ready != true && guide?.error == null) {
-                            Text("正在准备语音…", fontSize = 12.sp, color = Muted)
+                            Text("正在准备语音…", fontSize = 13.sp, color = Muted)
                         }
                         guide?.error?.let {
-                            Text(it, fontSize = 12.sp, color = WarnOrange, lineHeight = 18.sp)
+                            Text(it, fontSize = 13.sp, color = WarnOrange, lineHeight = 20.sp)
                         }
                     }
                     PrimaryButton(if (playing) "暂停" else "继续", {
@@ -279,7 +263,7 @@ fun PracticeScreen(vm: AppViewModel, contentId: String, go: (String) -> Unit, ba
                 } else {
                     SectionCard("练习步骤") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("所有步骤都在这一页，按自己的节奏来", fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
+                            Text("所有步骤都在这一页，按自己的节奏来", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
                             Text(fmtClock(now - startedAt), fontSize = 14.sp, color = Slate, fontWeight = FontWeight.Medium)
                         }
                         content.steps.forEachIndexed { i, s ->
@@ -290,7 +274,7 @@ fun PracticeScreen(vm: AppViewModel, contentId: String, go: (String) -> Unit, ba
                         }
                     }
                     if (content.choices.isNotEmpty()) {
-                        SectionCard("行动清单（挑一件做，不用全做）") {
+                        SectionCard("行动清单 · 任选一项") {
                             content.choices.forEach { c ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("·", fontSize = 15.sp, color = Slate, fontWeight = FontWeight.SemiBold)
@@ -328,7 +312,7 @@ fun PracticeScreen(vm: AppViewModel, contentId: String, go: (String) -> Unit, ba
                 })
             }
         }
-        Text("本练习来自公开的通用放松、注意力与正念技术，仅作自助使用，不是治疗。", fontSize = 11.sp, color = Muted, lineHeight = 17.sp)
+        Text("本练习来自公开的通用放松、注意力与正念技术，仅作自助使用，不是治疗。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
     }
 }
 

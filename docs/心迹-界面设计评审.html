@@ -1,0 +1,132 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>心迹 · 界面评审与设计提案</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1140px;padding:5vw 24px;background:#faf9f6;color:#203637;font:16px/1.75 system-ui,sans-serif}header{border-top:3px solid #28665f;padding:30px 0}small,em{color:#526567;font-size:13px;font-style:normal}h1{font-size:clamp(30px,5vw,56px);letter-spacing:-.04em;margin:12px 0;line-height:1.26}h2{margin:52px 0 18px;border-top:1px solid #bdcdca;padding-top:16px;font-size:23px}p{max-width:850px}b,strong,h3{font-weight:650}strong,h3{color:#21645f}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:18px}article{padding:18px 0;border-top:1px solid #d6dedb}h3{margin:0 0 8px;font-size:17px}figure{margin:0;background:var(--page,#f2f6f4);border:1px solid var(--edge,#d2deda);border-radius:24px;padding:22px 14px 10px;font-size:15px;line-height:1.5;display:flex;flex-direction:column;gap:12px}figure>div{padding:16px;background:white;border-radius:16px}label,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:6px}label{font-size:23px;font-weight:650;padding:0 5px}label small,.hot{color:#994317}figure b{display:block;font-size:16px}figure small{color:var(--muted,#526567);display:block;line-height:20px}figure nav{padding:12px 0;min-height:52px}nav+nav{border-top:1px solid var(--divider,#e2eae7)}nav:after{content:'›';font:21px system-ui;color:var(--muted,#526567)}aside,footer{text-align:center;display:flex;gap:8px}aside span{background:white;padding:14px 0;border-radius:14px;flex:1;font-size:14px;font-weight:600}svg{width:24px;height:24px;display:block;margin:0 auto 6px;color:var(--accent,#21645f)}.hot svg{color:inherit}.wash,.active svg{background:var(--wash,#dceee8)}footer{margin-top:auto;font-size:12px;color:var(--muted,#526567);background:white;padding:10px 0;border-radius:16px}footer span{flex:1}footer svg{color:inherit;width:44px;height:30px;padding:3px;border-radius:15px;margin-bottom:2px}.active{color:var(--accent,#21645f);font-weight:bold}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}i{text-align:center;border:1px solid var(--outline,#778c88);border-radius:28px;font:14px/38px system-ui}i.on,.btn{background:var(--accent,#21645f);color:white;border-color:var(--accent,#21645f)}.btn{padding:14px;text-align:center;border-radius:12px;font-weight:600}.track{height:6px;background:linear-gradient(90deg,var(--accent,#21645f) 50%,var(--rail,#b9d1cc) 50%);border-radius:5px;margin:22px 0 14px}.track:after{content:'';display:block;position:relative;left:48%;top:-8px;width:8px;height:22px;border-radius:5px;background:var(--accent,#21645f);outline:3px solid white}table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:14px 10px;border-bottom:1px solid #d6dedb;text-align:left;vertical-align:top}td:first-child{width:21%;font-weight:600}mark{background:#dceee8;color:#21645f;padding:3px 8px;border-radius:6px}code{overflow-wrap:anywhere} @media print{body{padding:0}figure,tr,article{break-inside:avoid}section{grid-template-columns:repeat(3,1fr)}*{print-color-adjust:exact}}
+
+.themes{margin:22px 0 16px;padding:0;border:0;min-width:0}
+.themes legend{font-weight:650;padding:0;margin-bottom:10px}
+.themes output{font:14px system-ui;margin-left:12px;color:#526567}
+.palette{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.palette label{cursor:pointer;font:15px system-ui;min-height:46px;padding:0 6px;border:1px solid #d6dedb;border-radius:12px;background:white;color:var(--tone);gap:9px;justify-content:center}
+.palette input{appearance:none;margin:0;width:22px;height:22px;border-radius:50%;background:var(--tone);display:grid;place-items:center}
+.palette input:checked:after{content:"✓";color:white;font:bold 14px system-ui}
+.palette label:has(:checked){background:color-mix(in srgb,var(--tone) 9%,white);border-color:currentColor;box-shadow:inset 0 0 0 1px;font-weight:650}
+.palette label:focus-within{outline:2px solid currentColor;outline-offset:2px}
+figure strong{color:var(--accent,#21645f)}
+@media(max-width:680px){.palette{grid-template-columns:repeat(3,1fr);gap:5px}.palette label{font-size:14px;gap:5px}}
+</style>
+<header><small>心迹　 /　 ANDROID　　界面评审与设计提案　 ·　 01</small>
+<h1>打开就能记，需要时能求助。</h1>
+<p>保留五个标签页、卡片顺序、两步记录和发作计时三键。把最醒目的位置留给当下能做的事。日常记录用沉静的青绿色，求助入口沿用暖色，风险等级保留独立的文字和颜色。</p>
+<small>基线 854236a　·　Android 14 模拟器，1080 × 2400　·　实看五个主页与记心情第一步。其余页面按 Compose 源码评审。已安装包与源码版本名一致，未核对构建提交。第 02 节为交互提案。<a href="#implemented">查看第 07 节应用截图与验证结果</a>。</small></header>
+<h2>01　当前体验里最值得先改的四处</h2>
+<section><article><h3>优先修复　日期选不全</h3>记心情第一步的七个日期放在同一个 Row。实看只完整显示到“4天前”，右边剩下细窄空框。改为可换行的 FlowRow，保持从今天到 6 天前的顺序。不要让用户猜测是否能横滑。</article>
+<article><h3>优先修复　小字难读</h3>白底上的辅助灰 #7A878D 对比度约 3.7∶1，帮助橙 #C2642A 约 4.1∶1。底栏只有 11sp，提醒排障整段也用 11sp。先加深颜色，再按用途调整字号。风险徽标需按实际混色底单独测。</article>
+<article><h3>优先修复　样本少时结论过早</h3>首页同时说“记录还不足 3 天”和“近期记录里没有看到需要就医提示的信号”。后一句容易被读成已经评估完毕。样本不足且没有信号时只显示记录进度。有信号照常展示，橙红提示优先。</article>
+<article><h3>整体打磨　同一件事反复解释</h3>首页三个入口各带一行注释，三条练习各重复相同理由，自助页又重复一次。去掉“极简三键”等实现描述，相同理由只出现一次。保留每条不同的原因、时长和必要提醒。</article></section>
+<h2>02　三张关键页面设计稿</h2>
+<p>从左到右分别展示记录不足、填写心情、查看报告。插图和大幅欢迎语会挤占操作空间。用小图标、浅底和字重区分入口、状态与内容。</p>
+<fieldset class="themes"><legend>预览主题<output id="currentTheme"></output></legend>
+<div class="palette"></div></fieldset>
+<section id="preview">
+<figure><label>今天<small>需要帮助</small></label>
+<div class="wash"><small>过去 14 天</small><b>已记录 2 天</b><small>记录不足，暂不显示评估结论。</small></div>
+<aside><span data-i="5">记心情</span><span class="hot" data-i="6">正在发作</span><span data-i="7">担心的事</span></aside>
+<div><b>推荐练习</b><small>最近一次惊恐发作在 1 小时内</small><nav>4-7-8 呼吸</nav><nav>箱式呼吸</nav><nav>5-4-3-2-1 着陆技术</nav></div>
+<div><b>待完成</b><nav>PHQ-9 抑郁自评</nav><nav>GAD-7 焦虑自评</nav></div><footer></footer></figure>
+<figure><label>‹　记心情<small style="color:var(--muted,#526567)">1 / 2</small></label>
+<div><b>主要情绪 · 必选</b><div class="grid"><i>平静</i><i>愉悦</i><i>低落</i><i>焦虑</i><i>烦躁</i><i>愤怒</i><i>恐惧</i><i>空虚</i><i>疲惫</i><i class="on">✓ 紧张</i><i>内疚</i><i>麻木</i></div></div>
+<div><b>情绪强度 <strong style="float:right">5 / 10</strong></b><div class="track"></div><small>0 很轻 <span style="float:right">10 很强</span></small></div>
+<div><b>发生时间</b><div class="grid"><i class="on">今天</i><i>昨天</i><i>前天</i><i>3天前</i><i>4天前</i><i>5天前</i><i>6天前</i></div></div><div class="btn">下一步</div></figure>
+<figure><label>报告</label><div><b>自评量表</b><small>建议每 14 天一次，结果不能用于诊断。</small><nav><span>PHQ-9　抑郁自评</span><small>9 题</small></nav><nav><span>GAD-7　焦虑自评</span><small>7 题</small></nav></div>
+<div><b>周期报告</b><p>从首次记录当天起，每 14 天自动生成一期。</p><div class="btn">生成最近 30 天报告</div><small style="margin-top:8px">单独生成，保留原有周期报告。</small></div>
+<div class="wash"><b>还没有报告</b><small>生成后会显示在这里。</small></div><footer></footer></figure>
+</section>
+<script>
+const themes = [
+ ['青绿','#21645F'],['松绿','#34704D'],['橄榄','#626C35'],['蓝灰','#4A6572'],['海蓝','#21689A'],['靛蓝','#4657A1'],
+ ['紫罗兰','#78539C'],['藕紫','#895976'],['玫瑰','#A34364'],['陶橙','#AA502D'],['焦糖','#8B601F'],['石墨','#484D56']
+];
+const palette=document.querySelector('.palette'), preview=document.querySelector('#preview');
+function selectTheme([name,tone]){
+ const mix=(weight,base='white')=>'color-mix(in srgb, '+tone+' '+weight+'%, '+base+')';
+ const colors={accent:tone,wash:mix(13),page:mix(4),muted:mix(30,'#62666A'),edge:mix(20),outline:mix(45,'#9BA2A4'),rail:mix(30),divider:mix(12)};
+ for(const [key,value] of Object.entries(colors)) preview.style.setProperty('--'+key,value);
+ preview.style.color=mix(35,'#20252A');
+ document.querySelector('#currentTheme').textContent=name+'　'+tone;
+}
+themes.forEach(([name,tone],i)=>{
+ const label=document.createElement('label'), radio=document.createElement('input');
+ label.style.setProperty('--tone',tone);
+ radio.type='radio';radio.name='theme';radio.value=tone;radio.checked=i===0;
+ radio.onchange=()=>selectTheme(themes[i]);
+ label.append(radio,name);palette.append(label);
+});
+selectTheme(themes[0]);
+
+const paths=['M3 10 12 3l9 7v9q0 2-2 2h-5v-7h-4v7H5q-2 0-2-2Z','M6 3h12q2 0 2 2v14q0 2-2 2H6q-2 0-2-2V5q0-2 2-2M8 3v18m4-12h4m-4 4h3','M3 9h12a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M4 17h5','M4 4v16h17M9 15v-4m5 4V6m5 9V9','M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21c0-9 16-9 16 0','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9 10v.5m6-.5v.5M8 14q4 5 8 0','M2 12h5l3-7 4 14 3-7h5','M5 18a8 8 0 1 1 4 2l-5 1ZM8 11h8m-8 4h5'];
+function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[n]+'"/></svg>'}
+document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=icon(e.dataset.i)+e.innerHTML);
+document.querySelectorAll('footer').forEach((e,j)=>e.innerHTML=['今天','记录','自助','报告','我的'].map((t,i)=>'<span class="'+(i===3*j?'active':'')+'">'+icon(i)+t+'</span>').join(''))
+</script>
+<p><small>设计稿只画典型状态。今日有用药时仍在快捷入口下方显示，橙红状态沿用原有推荐限制与就诊入口。日期和情绪在窄屏可减少列数。二级页继续隐藏底栏。</small></p>
+<h2>03　落在现有 Material 3 上的视觉规范</h2>
+<table><tr><td>颜色</td><td><mark>浅青 #DCEEE8</mark> 用于普通状态和选中底。页面 #F2F6F4，卡片白，正文 #203637，辅助 #526567，主操作 #21645F，帮助 #994317。后三者在白底约 6.1、6.9、6.6∶1。主色不代表健康程度。黄色、橙色、红色徽标配等级文字，单独定义深色前景。</td></tr>
+<tr><td>中文排版</td><td>系统字体。页标题 22/30sp 半粗，分组 16/24 半粗，正文 15/23，辅助 13/20，导航 12/16。数字沿用系统字体，计时器保留 54sp。用 MaterialTheme.typography 统一，逐步移除局部字号覆盖。</td></tr>
+<tr><td>空间与控件</td><td>页边 16dp，卡间 12，卡内 16，相关信息间 4–8。卡片圆角 16，按钮 12，零阴影。列表整行可点，最小触控区 48 × 48dp。Chip 视觉高度 40，保留触控空间，选中加勾或字重并声明选中语义。滑杆显式设置 activeTrack、inactiveTrack 和刻度色，消除现有淡紫尾轨。</td></tr>
+<tr><td>图标</td><td>上图八枚为线稿样例。用本地 ImageVector，24dp 画布、约 1.8dp 圆端线。自助从爱心改为气流，报告从日历改为统计图。底栏保留五个文字标签与现有顺序，选中有浅底，整项只朗读一次。列表里的字符 › 换成统一 18dp 箭头，装饰图标不单独朗读。</td></tr>
+<tr><td>启动图标</td><td>采用 A1「心的轨迹」，见第 05 节。应用内换色时，桌面图标保持青绿。</td></tr></table>
+<h2>04　逐页处理与文案示例</h2>
+<table>
+<tr><td>首次使用 / 关于</td><td>首屏保留心迹、用途、本机保存与必要免责信息。“知道了”改“开始使用”。关于页把“未申请 INTERNET”改为“心迹没有联网权限”。保留卸载前导出及备份未加密的提醒。</td></tr>
+<tr><td>今天</td><td>没有记录时显示“还没有记录”，不重复催促。推荐为空时用“暂无推荐”。只合并完全相同的推荐理由，顺序不变。待完成区的“还没有做过基线自评”改“首次自评”。</td></tr>
+<tr><td>记录 / 担心</td><td>保持四项筛选。列表按类型、时间、内容排列，“简版”做浅底标签，强度写成“强度 6/10”。空筛选显示“还没有担心记录”。担心表单保留第一人称“我在担心什么”，回避开关靠近对应问题。</td></tr>
+<tr><td>记心情 / 发作补录</td><td>第二步开头写“以下都可选填”，删除重复括号，仅在确实全选填时使用。保留睡眠量尺两端定义。补录页的“全部跳过，存为简版”改“跳过补录，保存简版”，与放弃记录明确区分。</td></tr>
+<tr><td>发作中 / 求助</td><td>把“正在发作 · 你不需要做任何决定”收为“发作计时”。保留计时、呼吸引导、需要帮助、结束记录及误触退出确认。结束说明缩为“结束后可补录或保存简版”。保留不适停止提示、紧急入口和系统拨号说明。求助页去掉“按下面的顺序”，各入口可直接选择。</td></tr>
+<tr><td>自助 / 练习 / 思维记录</td><td>“认知行为练习”下的长流程介绍改为“思维记录表”加“记录情境、想法和证据”。练习列表用“3 分钟 · 腹式呼吸”等短行，时长取自内容。练习中突出当前步骤和暂停，安全提醒常显。思维表保留问题原意，示例降为辅助文字。</td></tr>
+<tr><td>报告 / 量表 / 结果</td><td>删除空状态重复的 14 天规则。“这段记录说了什么”改“本期概览”。趋势图同时标时间、单位和缺失数据。30 天报告的 14 天等级依据紧贴徽标。保留量表题干、选项、额外测评标记、非诊断说明和求助提示。分数旁显示量表名与满分。</td></tr>
+<tr><td>就诊摘要</td><td>“隐私开关”改“摘要中包含的内容”，各项明确开关含义。“给医生的话”下放字数计数。预览前显示日期范围，导出前能检查隐私选择。不改 PDF 内容规则。</td></tr>
+<tr><td>我的 / 提醒</td><td>“称呼（选填）”下改“用于就诊摘要和页眉，留空显示‘我’”。去掉菜单里“方案版本”等内部术语。提醒设置先显示开关、时间与权限状态。将 11sp 排障长段拆成“未收到提醒”“提醒延迟”“没有弹窗”三行，按实际状态给出检查项，保留诊断时间。</td></tr>
+<tr><td>用药 / 添加 / 调整</td><td>药名与剂量单位同组，时间和状态另起一行，长药名换行。当前方案和只读历史分组。“记录原因只是帮你和医生看清情况，不是责备”改“选择漏服或跳过的原因”。保留医嘱边界、新旧方案生效关系和已确认记录归属。删除操作与服药确认分开。</td></tr>
+<tr><td>数据与恢复</td><td>“整库导出”改“备份全部数据”，“选择文件并导入”改“选择备份文件”。确认按钮用“覆盖并恢复”。覆盖全部数据、不可撤销、文件未加密等后果贴近对应操作，保留二次确认和清空前备份说明。</td></tr>
+</table>
+<h2>05　主题方案与启动图标定稿</h2>
+<h3>已确认 · 应用内支持 12 款主题，默认青绿 #21645F</h3>
+<p>本轮 UI 改版纳入手动换色。第 02 节的色板列出全部主题，点击可预览三张设计稿。页面上的选择仅用于预览。应用内可在「我的 → 主题颜色」切换。</p>
+<table>
+<tr><td>入口与交互</td><td>在「我的 → 主题颜色」显示当前色块和名称。点开底部面板，用圆形色块、中文名称和选中对勾展示 12 款预设。点选立即全局生效，面板保持打开，方便连续比较。无需确认，提供“恢复默认”。</td></tr>
+<tr><td>默认与保存</td><td>首次使用、旧版升级无偏好或主题标识失效时使用青绿。复用本机设置表保存主题标识，重启后恢复。首次启动不增加选择步骤。</td></tr>
+<tr><td>跟随主题</td><td>背景、浅色卡片、按钮、选中标签、导航、功能图标、滑杆、开关、输入焦点和趋势图主线统一切换。正文与辅助文字微调色调，保持可读性。</td></tr>
+<tr><td>保持独立</td><td>风险等级、紧急求助、删除与错误警告沿用独立语义色。桌面图标和就诊摘要 PDF 不随主题变化。首版不提供自定义取色、深色模式或根据情绪自动换色。</td></tr>
+</table>
+<article><h3>启动图标定稿 · A1 心的轨迹</h3>
+<div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;margin:20px 0">
+<img src="images/xinji-a1.svg" width="224" alt="青绿底，米白手绘心形延伸至杏橙色圆点">
+<div><img src="images/xinji-a1.svg" width="64" alt=""><br><small>64 px</small></div>
+<div><img src="images/xinji-a1.svg" width="48" style="border-radius:50%" alt=""><br><small>48 px</small></div>
+<div><img src="images/xinji-a1.svg" width="32" alt=""><br><small>32 px</small></div>
+</div>
+<p>一笔画出心形，中央的小回环保留手写感。下方交叉处向右舒展，杏橙色的圆点标记此刻。收短尾线、加大右侧留白，缩小时仍能看清落点。</p>
+<p><a href="images/xinji-a1.svg">查看 SVG 矢量母稿</a>　以 512 × 512 为基准，底色 #21645F，线条 #FFF8E9，线宽 22，圆头圆角，落点 #FFB46B，直径 40。</p>
+<small>Android 版已使用矢量前景与满版青绿背景。系统决定图标轮廓，已在 Android 14 模拟器的圆形蒙版下确认尾端圆点完整。</small></article>
+<h2>06　实施顺序与验收</h2>
+<p><b>主题基础与验收。</b>先在 Theme.kt 定义 12 套配色，再适配公共组件和各页面。逐一验证切换时当前页面与输入内容保留，跨页配色一致，重启后选择仍在，恢复默认回到青绿。检查全部主题的小字对比度，重点核对玫瑰、陶橙与求助、风险提示能否清晰区分。</p>
+<p><b>第一批 · 消除障碍。</b>在 RecordsScreens.kt 修日期换行，在 HomeScreens.kt 修样本不足时的提示组合。Theme.kt 和 Common.kt 先统一文字色、字号、滑杆和触控区。检查 320、360、412dp 及字体 100%、130%、200%，七天都可选、滑杆数值不截断、求助和保存可达。</p>
+<p><b>第二批 · 统一外观。</b>App.kt 改底栏与图标，各 screens 文件按上表收短文案。用空库、少量记录、有用药、橙红状态和长文本合成数据逐页截图。核对 TalkBack 的标签、选中状态、读序及大字换行。检查风险提醒、量表和恢复确认无缺失。</p>
+<p><b>第三批 · 回归。</b>运行 assembleDebug 与 lintDebug。用合成记录验证保存重启、发作退出和简版补录、提醒送达与取消、摘要预览及备份恢复。保留 Compose Material 3、现有路由、离线权限与数据规则。以上为验收计划，实际验证范围见下节。</p>
+<h2 id="implemented">07　Android 改版实录</h2>
+<p>第 15 次更新 · Android 14 模拟器 · Debug 构建。以下为开发期间的模拟器截图，使用测试记录。点击图片可看原图，顶部色板仅控制第 02 节。</p>
+<section style="grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))"><a href="images/ui/today.png" style="text-decoration:none"><img loading="lazy" width="1080" height="2400" style="width:100%;height:auto;border-radius:16px;border:1px solid #d6dedb" alt="今天 · 记录不足" src="images/ui/today.png"><br><small>今天 · 记录不足</small></a>
+<a href="images/ui/mood.png" style="text-decoration:none"><img loading="lazy" width="1080" height="2400" style="width:100%;height:auto;border-radius:16px;border:1px solid #d6dedb" alt="记心情 · 可选七天" src="images/ui/mood.png"><br><small>记心情 · 可选七天</small></a>
+<a href="images/ui/themes.png" style="text-decoration:none"><img loading="lazy" width="1080" height="2400" style="width:100%;height:auto;border-radius:16px;border:1px solid #d6dedb" alt="我的 · 主题颜色" src="images/ui/themes.png"><br><small>我的 · 主题颜色</small></a>
+<a href="images/ui/practice.png" style="text-decoration:none"><img loading="lazy" width="1080" height="2400" style="width:100%;height:auto;border-radius:16px;border:1px solid #d6dedb" alt="自助 · 练习列表" src="images/ui/practice.png"><br><small>自助 · 练习列表</small></a>
+<a href="images/ui/reports.png" style="text-decoration:none"><img loading="lazy" width="1080" height="2400" style="width:100%;height:auto;border-radius:16px;border:1px solid #d6dedb" alt="报告 · 空状态" src="images/ui/reports.png"><br><small>报告 · 空状态</small></a>
+<a href="images/ui/risk.png" style="text-decoration:none"><img loading="lazy" width="1080" height="2400" style="width:100%;height:auto;border-radius:16px;border:1px solid #d6dedb" alt="今天 · 保留就医提示" src="images/ui/risk.png"><br><small>今天 · 保留就医提示</small></a>
+<a href="images/ui/ocean.png" style="text-decoration:none"><img loading="lazy" width="1080" height="2400" style="width:100%;height:auto;border-radius:16px;border:1px solid #d6dedb" alt="海蓝 · 报告" src="images/ui/ocean.png"><br><small>海蓝 · 报告</small></a>
+<a href="images/ui/records.png" style="text-decoration:none"><img loading="lazy" width="1080" height="2400" style="width:100%;height:auto;border-radius:16px;border:1px solid #d6dedb" alt="海蓝 · 记录" src="images/ui/records.png"><br><small>海蓝 · 记录</small></a>
+</section>
+<table><tr><td>构建与权限</td><td>assembleDebug、lintDebug 通过。0 个错误、8 个警告，涉及目标版本、依赖、竖屏限制、电池优化请求、上下文引用和旧图标资源。已检查 APK 权限，无 INTERNET。</td></tr>
+<tr><td>外观</td><td>在主题面板逐项选取 12 色，检查完成按钮的实际像素值。验证石墨重启保留、海蓝跨页生效、恢复默认青绿。抽查约 412dp / 100%、360dp / 130%、320dp / 200% 三种组合，未覆盖所有页面与字号组合。</td></tr>
+<tr><td>流程</td><td>选择 6 天前补记心情，重启核对日期、情绪和强度。发作中按返回、继续记录、结束并跳过补录后确认简版。生成 30 天报告并打开就诊摘要。检查量表选项、添加药物和数据页面。记录提醒在未开启精确闹钟权限时延迟约 42 秒送达，关闭后系统待触发闹钟数归零。</td></tr>
+<tr><td>尚未验证</td><td>实体手机、TalkBack 朗读顺序、不同厂商锁屏提醒、备份覆盖恢复及 PDF 文件输出。未进行正式签名或发布。</td></tr></table>
+<small>核对入口　android/Xinji/app/src/main/ 下的 ui/Theme.kt、Common.kt、App.kt、ui/screens/ 七个页面文件（Kotlin 根目录 java/com/xinji/mood/）、domain/Rules.kt 与 res/mipmap-*/ic_launcher.png。</small>
+</html>

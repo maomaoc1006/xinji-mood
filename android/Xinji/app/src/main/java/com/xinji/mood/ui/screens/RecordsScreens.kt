@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -20,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,7 +50,6 @@ import com.xinji.mood.domain.EMOTIONS
 import com.xinji.mood.domain.PANIC_SITUATIONS
 import com.xinji.mood.domain.PANIC_SYMPTOMS
 import com.xinji.mood.domain.fmtClock
-import com.xinji.mood.domain.fmtDate
 import com.xinji.mood.domain.fmtDateTime
 import com.xinji.mood.domain.fmtTime
 import com.xinji.mood.domain.joinList
@@ -58,6 +57,8 @@ import com.xinji.mood.domain.parseList
 import com.xinji.mood.domain.startOfDay
 import com.xinji.mood.ui.AppViewModel
 import com.xinji.mood.ui.ChipRow
+import com.xinji.mood.ui.ChoiceGrid
+import com.xinji.mood.ui.ChoiceRow
 import com.xinji.mood.ui.ConfirmDialog
 import com.xinji.mood.ui.EmptyHint
 import com.xinji.mood.ui.Field
@@ -66,6 +67,7 @@ import com.xinji.mood.ui.LabeledSlider
 import com.xinji.mood.ui.Mist
 import com.xinji.mood.ui.Muted
 import com.xinji.mood.ui.PageColumn
+import com.xinji.mood.ui.PaleBlue
 import com.xinji.mood.ui.PrimaryButton
 import com.xinji.mood.ui.SectionCard
 import com.xinji.mood.ui.SelectChip
@@ -86,14 +88,19 @@ fun RecordsScreen(vm: AppViewModel, go: (String) -> Unit) {
         list.sortedByDescending { it.first }
     }
     PageColumn {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChoiceRow {
             SelectChip("全部", filter == "all", { filter = "all" })
             SelectChip("情绪", filter == "mood", { filter = "mood" })
             SelectChip("惊恐", filter == "panic", { filter = "panic" })
             SelectChip("担心", filter == "fear", { filter = "fear" })
         }
         if (items.isEmpty()) {
-            EmptyHint("还没有记录。\n回到「今天」页，点「记心情」开始。")
+            EmptyHint(when (filter) {
+                "fear" -> "还没有担心记录"
+                "panic" -> "还没有惊恐发作记录"
+                "mood" -> "还没有情绪记录"
+                else -> "还没有记录，去「今天」记心情吧"
+            })
         }
         items.forEach { (_, item) ->
             when (item) {
@@ -105,7 +112,7 @@ fun RecordsScreen(vm: AppViewModel, go: (String) -> Unit) {
                         Spacer(Modifier.padding(start = 8.dp))
                         Text("强度 ${item.intensity}/10", fontSize = 13.sp, color = Slate)
                         Spacer(Modifier.weight(1f))
-                        Text(fmtDateTime(item.occurredAt), fontSize = 12.sp, color = Muted)
+                        Text(fmtDateTime(item.occurredAt), fontSize = 13.sp, color = Muted)
                     }
                     if (item.note.isNotBlank()) {
                         Text(item.note.take(60) + if (item.note.length > 60) "…" else "", fontSize = 13.sp, color = Muted)
@@ -114,14 +121,14 @@ fun RecordsScreen(vm: AppViewModel, go: (String) -> Unit) {
                         if (item.isBackfill) "补记" else null,
                         parseList(item.contexts).take(2).takeIf { it.isNotEmpty() }?.joinToString("·"),
                     )
-                    if (tags.isNotEmpty()) Text(tags.joinToString("  "), fontSize = 11.sp, color = Muted)
+                    if (tags.isNotEmpty()) Text(tags.joinToString("  "), fontSize = 13.sp, color = Muted)
                 }
                 is PanicEntity -> SectionCard(modifier = Modifier.clickable { go("panic_fill?panicId=${item.id}&minimal=0") }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("惊恐发作", fontSize = 16.sp, color = Ink, fontWeight = FontWeight.SemiBold)
-                        if (item.isMinimal) Text("  简版", fontSize = 12.sp, color = Muted)
+                        if (item.isMinimal) Text("简版", Modifier.padding(start = 8.dp).background(PaleBlue, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp), fontSize = 13.sp, color = Slate)
                         Spacer(Modifier.weight(1f))
-                        Text(fmtDateTime(item.startedAt), fontSize = 12.sp, color = Muted)
+                        Text(fmtDateTime(item.startedAt), fontSize = 13.sp, color = Muted)
                     }
                     val dur = item.endedAt?.let { "${((it - item.startedAt) / 60000).coerceAtLeast(1)} 分钟" } ?: "未结束记录"
                     Text(
@@ -133,12 +140,12 @@ fun RecordsScreen(vm: AppViewModel, go: (String) -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("担心的事", fontSize = 15.sp, color = Ink, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.weight(1f))
-                        Text(fmtDateTime(item.occurredAt), fontSize = 12.sp, color = Muted)
+                        Text(fmtDateTime(item.occurredAt), fontSize = 13.sp, color = Muted)
                     }
                     Text(item.description, fontSize = 14.sp, color = Ink)
                     Text(
                         "担忧 ${item.worryLevel}/100" + (if (item.avoided) " · 有回避" else " · 未回避"),
-                        fontSize = 12.sp, color = Muted,
+                        fontSize = 13.sp, color = Muted,
                     )
                 }
             }
@@ -167,29 +174,19 @@ fun MoodEntryScreen(vm: AppViewModel, editId: Long, go: (String) -> Unit, back: 
     PageColumn {
         Text(
             if (existing == null) "第 ${step} 步 / 共 2 步" else "编辑记录",
-            fontSize = 12.sp, color = Muted,
+            fontSize = 13.sp, color = Muted,
         )
         if (step == 1) {
-            SectionCard("此刻的主要情绪（必选）") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EMOTIONS.chunked(4).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            row.forEach { e ->
-                                SelectChip(e, emotion == e, { emotion = e }, modifier = Modifier.weight(1f).let { m -> m })
-                            }
-                        }
-                    }
-                }
+            SectionCard("主要情绪 · 必选") {
+                ChoiceGrid(EMOTIONS, EMOTIONS.indexOf(emotion)) { emotion = EMOTIONS[it] }
             }
             SectionCard {
                 LabeledSlider("情绪强度（0 很轻 – 10 很强）", intensity, { intensity = it })
             }
             if (existing == null) {
-                SectionCard("这件事发生在") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("今天", "昨天", "前天", "3天前", "4天前", "5天前", "6天前").forEachIndexed { i, label ->
-                            SelectChip(label, offset == i, { offset = i })
-                        }
+                SectionCard("发生时间") {
+                    ChoiceGrid(listOf("今天", "昨天", "前天", "3天前", "4天前", "5天前", "6天前"), offset) {
+                        offset = it
                     }
                 }
             }
@@ -199,22 +196,22 @@ fun MoodEntryScreen(vm: AppViewModel, editId: Long, go: (String) -> Unit, back: 
         }
 
         if (step == 2) {
-            SectionCard("更多选项（都可以不填）") {
+            SectionCard("以下均为选填") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("精力", fontSize = 14.sp, color = Ink, modifier = Modifier.weight(1f))
                     TextButton(onClick = { energyOn = !energyOn }) { Text(if (energyOn) "不填" else "＋ 记录", color = Slate, fontSize = 13.sp) }
                 }
                 if (energyOn) Slider(value = energy.toFloat(), onValueChange = { energy = it.toInt() }, valueRange = 0f..10f, steps = 9)
                 Text("睡眠", fontSize = 14.sp, color = Ink)
-                Field("睡了几个小时（选填）", sleepHours, { v -> if (v.all { it.isDigit() || it == '.' } && v.length <= 4) sleepHours = v }, "例如 7.5")
-                Text("睡眠质量（选填，1 很差 – 5 很好）", fontSize = 13.sp, color = Muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field("睡眠时长（小时）", sleepHours, { v -> if (v.all { it.isDigit() || it == '.' } && v.length <= 4) sleepHours = v }, "例如 7.5")
+                Text("睡眠质量（1 很差 – 5 很好）", fontSize = 13.sp, color = Muted)
+                ChoiceRow {
                     (1..5).forEach { q ->
                         SelectChip("$q", sleepQuality == q, { sleepQuality = if (sleepQuality == q) null else q })
                     }
                 }
             }
-            SectionCard("身体感受（选填）") {
+            SectionCard("身体感受") {
                 ChipRow(BODY_SENSATIONS + body.filter { it !in BODY_SENSATIONS }, body.toSet()) { item ->
                     body = if (item in body) body - item else body + item
                 }
@@ -227,14 +224,14 @@ fun MoodEntryScreen(vm: AppViewModel, editId: Long, go: (String) -> Unit, back: 
                     }) { Text("添加", color = Slate) }
                 }
             }
-            SectionCard("当时的情境标签（选填）") {
+            SectionCard("当时的情境") {
                 ChipRow(CONTEXT_TAGS, contexts.toSet()) { item ->
                     contexts = if (item in contexts) contexts - item else contexts + item
                 }
             }
-            SectionCard("备注（选填）") {
+            SectionCard("备注") {
                 Field("发生了什么、在想什么（≤1000 字）", note, { note = it }, singleLine = false, maxChars = 1000)
-                if (note.isNotEmpty()) Text("${note.length}/1000", fontSize = 11.sp, color = Muted, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End)
+                if (note.isNotEmpty()) Text("${note.length}/1000", fontSize = 13.sp, color = Muted, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End)
             }
             PrimaryButton("保存这条记录", {
                 val e = emotion
@@ -265,7 +262,7 @@ fun MoodEntryScreen(vm: AppViewModel, editId: Long, go: (String) -> Unit, back: 
             })
             if (existing != null) {
                 TextButton(onClick = { showDelete = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("删除这条记录", color = Color(0xFFB3403A), fontSize = 14.sp)
+                    Text("删除这条记录", color = WarnRed, fontSize = 14.sp)
                 }
             }
         }
@@ -311,29 +308,29 @@ fun PanicActiveScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) 
     }
 
     Column(
-        Modifier.fillMaxSize().background(Mist).statusBarsPadding().navigationBarsPadding().padding(22.dp),
+        Modifier.fillMaxSize().background(Mist).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Spacer(Modifier.height(10.dp))
-        Text("正在发作 · 你不需要做任何决定", fontSize = 15.sp, color = Muted)
+        Text("发作计时", fontSize = 15.sp, color = Muted)
         Text(fmtClock(elapsed), fontSize = 54.sp, color = Ink, fontWeight = FontWeight.Bold)
-        Text("先把注意力放在呼吸上，能跟着做多少就做多少。", fontSize = 14.sp, color = Muted, textAlign = TextAlign.Center)
+        Text("按自己的节奏呼吸。", fontSize = 14.sp, color = Muted, textAlign = TextAlign.Center)
         Spacer(Modifier.weight(1f))
         PrimaryButton("呼吸引导", { showBreath = true })
         Button(
             onClick = { go("crisis") },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = WarnOrange),
         ) { Text("需要帮助", fontSize = 15.sp) }
         Button(
             onClick = { go("panic_fill?panicId=$panicId&minimal=1") },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Slate, contentColor = Color.White),
         ) { Text("结束记录", fontSize = 15.sp) }
-        Text("结束后可以补全经过，也可以全部跳过直接存为「简版」。", fontSize = 12.sp, color = Muted, textAlign = TextAlign.Center)
+        Text("结束后可补录或保存简版。", fontSize = 13.sp, color = Muted, textAlign = TextAlign.Center)
     }
 
     if (showBreath) {
@@ -419,7 +416,7 @@ fun PanicFillScreen(vm: AppViewModel, panicId: Long, minimalInit: Boolean, go: (
             }
         }
         SectionCard("发生情境（选填）") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoiceRow {
                 PANIC_SITUATIONS.forEach { s ->
                     SelectChip(s, situation == s, { situation = if (situation == s) null else s; touched = true })
                 }
@@ -466,10 +463,10 @@ fun PanicFillScreen(vm: AppViewModel, panicId: Long, minimalInit: Boolean, go: (
                     vm.savePanic(p.copy(endedAt = System.currentTimeMillis(), isMinimal = true)) { back() }
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("全部跳过，存为简版", color = Muted, fontSize = 14.sp) }
+            ) { Text("跳过补录，保存简版", color = Muted, fontSize = 14.sp) }
         }
         TextButton(onClick = { showDelete = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (fresh) "丢弃这次记录" else "删除这条记录", color = Color(0xFFB3403A), fontSize = 14.sp)
+            Text(if (fresh) "丢弃这次记录" else "删除这条记录", color = WarnRed, fontSize = 14.sp)
         }
     }
     if (showDelete) {

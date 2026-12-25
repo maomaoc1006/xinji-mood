@@ -33,6 +33,7 @@ import com.xinji.mood.domain.numericDose
 import com.xinji.mood.domain.parseList
 import com.xinji.mood.ui.AppViewModel
 import com.xinji.mood.ui.ChipRow
+import com.xinji.mood.ui.ChoiceRow
 import com.xinji.mood.ui.ConfirmDialog
 import com.xinji.mood.ui.Field
 import com.xinji.mood.ui.Ink
@@ -40,12 +41,12 @@ import com.xinji.mood.ui.Muted
 import com.xinji.mood.ui.PageColumn
 import com.xinji.mood.ui.PrimaryButton
 import com.xinji.mood.ui.SectionCard
-import com.xinji.mood.ui.rememberResumeTick
 import com.xinji.mood.ui.SelectChip
 import com.xinji.mood.ui.Slate
 import com.xinji.mood.ui.TimeField
 import com.xinji.mood.ui.TimePickerDialog
 import com.xinji.mood.ui.WarnRed
+import com.xinji.mood.ui.rememberResumeTick
 
 fun freqLabel(freqType: String, times: List<String>): String = when (freqType) {
     "daily_n" -> "每日 ${times.size} 次"
@@ -94,7 +95,7 @@ fun MedsScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
         if (active.isEmpty()) {
             SectionCard {
                 Text("还没有添加在用的药物。", fontSize = 14.sp, color = Ink)
-                Text("这里只帮你记住自己的处方并按时提醒，不提供任何用药建议；所有调整请先咨询处方医生。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+                Text("心迹仅记录处方和提醒服药，不提供用药建议。调整前请咨询处方医生。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
             }
         }
         active.forEach { plan ->
@@ -112,20 +113,20 @@ fun MedsScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
                             (if (times.isNotEmpty()) " · ${times.joinToString("、")}" else "") +
                             (if (plan.mealRelation.isNotBlank()) " · ${plan.mealRelation}" else "") +
                             " · 自 ${fmtDate(plan.startDate)}",
-                        fontSize = 12.sp, color = Muted,
+                        fontSize = 13.sp, color = Muted,
                     )
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = { adjustPlan = plan }) { Text("调整方案", color = Slate, fontSize = 13.sp) }
                     TextButton(onClick = { deleteTarget = plan.drugId to (drug?.name ?: "药物") }) {
                         Text("删除药物", color = WarnRed, fontSize = 13.sp)
                     }
                 }
                 if (plan.freqType == "prn") {
-                    Text("按需用药不生成提醒，也不计入依从率。", fontSize = 12.sp, color = Muted)
+                    Text("按需用药不生成提醒，也不计入依从率。", fontSize = 13.sp, color = Muted)
                 } else {
                     val logs = todayLogs.filter { it.planVersionId == plan.id }
-                    if (logs.isEmpty()) Text("今天暂无应服计划。", fontSize = 12.sp, color = Muted)
+                    if (logs.isEmpty()) Text("今天暂无应服计划。", fontSize = 13.sp, color = Muted)
                     logs.forEach { log ->
                         MedLogRow(log, { vm.takeLog(log.id) }, { skipId = log.id })
                     }
@@ -144,7 +145,7 @@ fun MedsScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
             }
         }
         PrimaryButton("添加药物", { go("med_add") })
-        Text(Texts.MED_ADVICE, fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+        Text(Texts.MED_ADVICE, fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
 
         if (stoppedDrugs.isNotEmpty()) {
             SectionCard("已停用的药物") {
@@ -156,7 +157,7 @@ fun MedsScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
                         }
                     }
                 }
-                Text("只删除记录，不会改变你实际是否服药。", fontSize = 11.sp, color = Muted)
+                Text("只删除记录，不会改变你实际是否服药。", fontSize = 13.sp, color = Muted)
             }
         }
 
@@ -167,7 +168,7 @@ fun MedsScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
                     Text(
                         "${d?.name ?: "药物"}  ${fmtDose(p.doseMg, p.doseUnit)} · ${com.xinji.mood.domain.changeLabel(p.changeType)} · ${fmtDate(p.startDate)} 起" +
                             (p.endDate?.let { "，至 ${fmtDate(it)}" } ?: ""),
-                        fontSize = 12.sp, color = Muted, lineHeight = 19.sp,
+                        fontSize = 13.sp, color = Muted, lineHeight = 20.sp,
                     )
                 }
             }
@@ -252,7 +253,7 @@ private fun AdjustPlanDialog(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("新方案从今天起生效并接替旧方案，同一种药物只保留一套服药时间；旧方案保留为只读历史。请只记录医生已经确认的调整。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+                Text("请只记录医生确认的调整。新方案今天生效，替换该药原有服药时间。旧方案保留为只读历史。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
                 val typeLabels = listOf("time_change" to "调整时间", "dose_change" to "剂量调整", "swap" to "换药", "stop" to "停用")
                 ChipRow(
                     items = typeLabels.map { it.second },
@@ -274,11 +275,11 @@ private fun AdjustPlanDialog(
                         onToggle = { label -> switchFreq(freqLabels.first { it.second == label }.first) },
                     )
                     if (freqType == "prn") {
-                        Text("按需用药不生成提醒，也不计入依从率。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+                        Text("按需用药不生成提醒，也不计入依从率。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
                     } else {
                         if (freqType == "daily_n") {
                             Text("每日次数", fontSize = 14.sp, color = Ink)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ChoiceRow {
                                 listOf(2, 3, 4).forEach { n ->
                                     SelectChip("$n 次", freqCount == n, {
                                         freqCount = n
@@ -310,9 +311,9 @@ private fun AdjustPlanDialog(
                     Field("新药名称（选填，留空表示同一药物的新方案）", newName, { newName = it }, maxChars = 30)
                 }
                 if (changeType == "stop") {
-                    Text("停用后不再生成服药提醒，也不会给出任何停药建议；是否停药请以医生意见为准。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+                    Text("停用后不再生成服药提醒，也不会给出任何停药建议；是否停药请以医生意见为准。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
                 }
-                error?.let { Text(it, fontSize = 12.sp, color = WarnRed, lineHeight = 18.sp) }
+                error?.let { Text(it, fontSize = 13.sp, color = WarnRed, lineHeight = 20.sp) }
             }
         },
         confirmButton = {
@@ -404,7 +405,7 @@ fun MedAddScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
             )
             if (freqType == "daily_n") {
                 Text("每日次数", fontSize = 14.sp, color = Ink)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceRow {
                     listOf(2, 3, 4).forEach { n ->
                         SelectChip("$n 次", freqCount == n, {
                             freqCount = n
@@ -431,8 +432,8 @@ fun MedAddScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
                 onToggle = { m -> meal = m },
             )
             Field("备注（选填）", note, { note = it }, maxChars = 200)
-            error?.let { Text(it, fontSize = 12.sp, color = WarnRed, lineHeight = 18.sp) }
-            Text("提醒从今天起按方案生成；今天开始前已经过去的时点不会补发。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+            error?.let { Text(it, fontSize = 13.sp, color = WarnRed, lineHeight = 20.sp) }
+            Text("提醒从今天起按方案生成；今天开始前已经过去的时点不会补发。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
         }
         PrimaryButton("保存", {
             val nm = name.trim()
@@ -452,7 +453,7 @@ fun MedAddScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
                 ) { back() }
             }
         })
-        Text(Texts.MED_ADVICE + " 本应用不提供剂量或换药建议。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+        Text(Texts.MED_ADVICE + " 本应用不提供剂量或换药建议。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
     }
 
     pickIdx?.let { idx ->
@@ -483,7 +484,7 @@ private fun MedLogRow(log: MedLogEntity, onTake: () -> Unit, onSkip: () -> Unit)
                     "missed" -> "漏服（未确认）" + (log.reasonCode?.let { " · " + reasonLabel(it) } ?: "")
                     else -> "待确认"
                 },
-                fontSize = 12.sp, color = Muted,
+                fontSize = 13.sp, color = Muted,
             )
         }
         when (log.status) {

@@ -8,13 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,9 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xinji.mood.data.ReportEntity
@@ -43,8 +37,9 @@ import com.xinji.mood.domain.levelOf
 import com.xinji.mood.domain.parseList
 import com.xinji.mood.domain.parseMetrics
 import com.xinji.mood.ui.AppViewModel
+import com.xinji.mood.ui.Chevron
+import com.xinji.mood.ui.ChoiceGrid
 import com.xinji.mood.ui.ConfirmDialog
-import com.xinji.mood.ui.EmptyHint
 import com.xinji.mood.ui.InfoRow
 import com.xinji.mood.ui.Ink
 import com.xinji.mood.ui.LineChart
@@ -53,7 +48,6 @@ import com.xinji.mood.ui.PageColumn
 import com.xinji.mood.ui.PrimaryButton
 import com.xinji.mood.ui.RiskBadge
 import com.xinji.mood.ui.SectionCard
-import com.xinji.mood.ui.SelectChip
 import com.xinji.mood.ui.Slate
 import com.xinji.mood.ui.WarnRed
 import com.xinji.mood.ui.riskColor
@@ -74,23 +68,25 @@ fun ReportsScreen(vm: AppViewModel, go: (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     PageColumn {
         SectionCard("自评量表") {
-            Text("每 14 天做一次即可；结果只作为参考，不能用于诊断。", fontSize = 13.sp, color = Muted)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                ScaleTile("PHQ-9", "抑郁自评 · 9 题", Modifier.weight(1f)) { go("assess_run/PHQ9") }
-                ScaleTile("GAD-7", "焦虑自评 · 7 题", Modifier.weight(1f)) { go("assess_run/GAD7") }
-            }
+            Text("建议每 14 天一次，结果不能用于诊断。", fontSize = 13.sp, color = Muted)
+            ScaleTile("PHQ-9 抑郁自评", "9 题") { go("assess_run/PHQ9") }
+            ScaleTile("GAD-7 焦虑自评", "7 题") { go("assess_run/GAD7") }
         }
         SectionCard("周期报告") {
-            Text("以首次记录日为起点，每满 14 天自动生成一期半月报；也可以随时生成最近 30 天的报告，不会覆盖周期报告。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
+            Text("从首次记录当天起，每 14 天自动生成一期。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
             PrimaryButton(if (busy) "正在生成…" else "生成最近 30 天报告", {
                 if (!busy) {
                     busy = true
                     vm.generateManual30 { r -> busy = false; go("report/${r.id}") }
                 }
             }, enabled = !busy)
+            Text("单独生成，保留原有周期报告。", fontSize = 13.sp, color = Muted)
         }
         if (state.reports.isEmpty()) {
-            EmptyHint("还没有报告。\n记录满 14 天后会自动生成第一期半月报。")
+            SectionCard(background = com.xinji.mood.ui.PaleBlue) {
+                Text("还没有报告", fontWeight = FontWeight.SemiBold)
+                Text("生成后会显示在这里。", fontSize = 13.sp, color = Muted)
+            }
         }
         state.reports.forEach { r ->
             SectionCard(modifier = Modifier.clickable { go("report/${r.id}") }) {
@@ -105,21 +101,24 @@ fun ReportsScreen(vm: AppViewModel, go: (String) -> Unit) {
                         RiskBadge(level)
                     }
                     Spacer(Modifier.weight(1f))
-                    Text("›", fontSize = 18.sp, color = Muted)
+                    Chevron()
                 }
-                Text("${fmtDate(r.windowStart)} – ${fmtDate(r.windowEnd)} · 生成于 ${fmtDateTime(r.generatedAt)}", fontSize = 12.sp, color = Muted)
+                Text("${fmtDate(r.windowStart)} – ${fmtDate(r.windowEnd)} · 生成于 ${fmtDateTime(r.generatedAt)}", fontSize = 13.sp, color = Muted)
             }
         }
     }
 }
 
 @Composable
-private fun ScaleTile(title: String, subtitle: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = com.xinji.mood.ui.PaleBlue.copy(alpha = 0.6f), onClick = onClick) {
-        Column(Modifier.padding(vertical = 12.dp, horizontal = 10.dp)) {
-            Text(title, fontSize = 16.sp, color = Ink, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, fontSize = 11.sp, color = Muted)
-        }
+private fun ScaleTile(title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f), color = Ink)
+        Text(subtitle, fontSize = 13.sp, color = Muted)
+        Chevron()
     }
 }
 
@@ -147,7 +146,7 @@ fun ReportDetailScreen(vm: AppViewModel, reportId: Long, go: (String) -> Unit, b
                 if (!insufficient || level.isOrangePlus) RiskBadge(level)
             }
             Text("${fmtDateFull(report.windowStart)} – ${fmtDateFull(report.windowEnd)}", fontSize = 13.sp, color = Muted)
-            if (report.kind == "manual30") Text("等级依据最近 14 天的记录", fontSize = 12.sp, color = Muted)
+            if (report.kind == "manual30") Text("等级依据最近 14 天的记录", fontSize = 13.sp, color = Muted)
             if (insufficient && !level.isOrangePlus) {
                 Text(Texts.INSUFFICIENT, fontSize = 13.sp, color = Muted)
             } else {
@@ -155,12 +154,12 @@ fun ReportDetailScreen(vm: AppViewModel, reportId: Long, go: (String) -> Unit, b
             }
             if (signals.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    signals.forEach { Text("· $it", fontSize = 12.sp, color = Muted, lineHeight = 18.sp) }
+                    signals.forEach { Text("· $it", fontSize = 13.sp, color = Muted, lineHeight = 20.sp) }
                 }
             }
         }
 
-        SectionCard("这段记录说了什么") {
+        SectionCard("本期概览") {
             Text(report.narrative, fontSize = 15.sp, color = Ink, lineHeight = 25.sp)
         }
 
@@ -201,7 +200,7 @@ fun ReportDetailScreen(vm: AppViewModel, reportId: Long, go: (String) -> Unit, b
                     InfoRow("GAD-7", "$it 分 · ${m.gadSeverity ?: ""}")
                     m.gadChange?.let { c -> InfoRow("较上次", c) }
                 }
-                Text("自评量表不能用于诊断，结果供你与医生参考。", fontSize = 12.sp, color = Muted)
+                Text("自评量表不能用于诊断，结果供你与医生参考。", fontSize = 13.sp, color = Muted)
             }
         }
 
@@ -217,7 +216,7 @@ fun ReportDetailScreen(vm: AppViewModel, reportId: Long, go: (String) -> Unit, b
                     m.missedReasons?.let { InfoRow("原因", it) }
                 }
                 m.planEvents?.let { InfoRow("方案变化", it) }
-                Text(Texts.MED_ADVICE, fontSize = 12.sp, color = Muted)
+                Text(Texts.MED_ADVICE, fontSize = 13.sp, color = Muted)
             }
         }
 
@@ -227,7 +226,7 @@ fun ReportDetailScreen(vm: AppViewModel, reportId: Long, go: (String) -> Unit, b
         }
         Text(
             "本报告由你的自述记录自动汇总，不含诊断意见；生成于 ${fmtDateTime(report.generatedAt)}。",
-            fontSize = 11.sp, color = Muted, lineHeight = 17.sp,
+            fontSize = 13.sp, color = Muted, lineHeight = 20.sp,
         )
     }
     if (askDelete) {
@@ -256,17 +255,13 @@ fun AssessRunScreen(vm: AppViewModel, scale: String, go: (String) -> Unit, back:
         SectionCard {
             Text(ScaleBank.label(scale), fontSize = 18.sp, color = Ink, fontWeight = FontWeight.Bold)
             Text(ScaleBank.INSTRUCTION + "，请为每一项选择最符合的频率。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
-            Text("答案只保存在这台手机上；结果不用于诊断。", fontSize = 12.sp, color = Muted)
+            Text("答案只保存在这台手机上；结果不用于诊断。", fontSize = 13.sp, color = Muted)
         }
         items.forEachIndexed { idx, item ->
             SectionCard {
                 Text("${idx + 1}. $item", fontSize = 15.sp, color = Ink, lineHeight = 23.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    OPTION_SHORT.forEachIndexed { score, label ->
-                        SelectChip(label, answers[idx] == score, {
-                            val copy = answers.toMutableList(); copy[idx] = score; answers = copy
-                        }, modifier = Modifier.weight(1f))
-                    }
+                ChoiceGrid(OPTION_SHORT, answers[idx]) { score ->
+                    answers = answers.toMutableList().also { it[idx] = score }
                 }
             }
         }
@@ -297,7 +292,7 @@ fun AssessRunScreen(vm: AppViewModel, scale: String, go: (String) -> Unit, back:
                 )
             }
         }, enabled = !submitting)
-        Text(if (submitting) "正在保存答案…" else "提交后可以立即看到总分与逐条得分。", fontSize = 12.sp, color = Muted)
+        Text(if (submitting) "正在保存答案…" else "提交后可以立即看到总分与逐条得分。", fontSize = 13.sp, color = Muted)
     }
 
     if (danger) {
@@ -351,7 +346,7 @@ fun AssessResultScreen(vm: AppViewModel, assessmentId: Long, go: (String) -> Uni
             SectionCard {
                 Text(Texts.CRISIS_HEAD, fontSize = 16.sp, color = WarnRed, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp)
                 Text("如果你现在有伤害自己的念头，请先联系专业人员或身边信任的人。", fontSize = 13.sp, color = Ink)
-                TextButton(onClick = { go("crisis") }) { Text("需要帮助 ›", color = WarnRed) }
+                TextButton(onClick = { go("crisis") }) { Text("需要帮助", color = WarnRed) }
             }
         }
         SectionCard {
@@ -361,22 +356,22 @@ fun AssessResultScreen(vm: AppViewModel, assessmentId: Long, go: (String) -> Uni
                 Text(" / ${ScaleBank.maxScore(a.scale)} 分", fontSize = 15.sp, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
             }
             Text(a.severity, fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium, lineHeight = 22.sp)
-            if (a.isExtra) Text("这是 14 天内的额外测评，不替代当期的正式结果。", fontSize = 12.sp, color = Muted)
-            Text("测量时间：${fmtDateTime(a.takenAt)}", fontSize = 12.sp, color = Muted)
-            Text(Texts.SCALE_DISCLAIMER, fontSize = 13.sp, color = Muted, lineHeight = 19.sp)
+            if (a.isExtra) Text("这是 14 天内的额外测评，不替代当期的正式结果。", fontSize = 13.sp, color = Muted)
+            Text("测量时间：${fmtDateTime(a.takenAt)}", fontSize = 13.sp, color = Muted)
+            Text(Texts.SCALE_DISCLAIMER, fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
         }
         if (prev != null) {
             SectionCard("与上一次正式测评相比") {
                 InfoRow("上次（${fmtDate(prev.takenAt)}）", "${prev.total} 分")
                 InfoRow("本次", "${a.total} 分")
                 InfoRow("变化", ScaleBank.change(a.scale, prev.total, a.total))
-                Text("只呈现分数差异，不解释原因。", fontSize = 12.sp, color = Muted)
+                Text("只呈现分数差异，不解释原因。", fontSize = 13.sp, color = Muted)
             }
         }
         SectionCard("逐条得分") {
             items.forEachIndexed { i, q ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
-                    Text("${i + 1}. $q", fontSize = 13.sp, color = Ink, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+                    Text("${i + 1}. $q", fontSize = 13.sp, color = Ink, lineHeight = 20.sp, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
                     val v = answers.getOrNull(i) ?: 0
                     Text("$v", fontSize = 13.sp, color = Slate, fontWeight = FontWeight.SemiBold)
@@ -384,6 +379,6 @@ fun AssessResultScreen(vm: AppViewModel, assessmentId: Long, go: (String) -> Uni
             }
         }
         PrimaryButton("生成就诊摘要", { go("summary") })
-        Text("记录与结果仅保存在本机；需要带给医生时，可以在就诊摘要里选「导出 PDF」。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+        Text("记录与结果仅保存在本机；需要带给医生时，可以在就诊摘要里选「导出 PDF」。", fontSize = 13.sp, color = Muted, lineHeight = 20.sp)
     }
 }
