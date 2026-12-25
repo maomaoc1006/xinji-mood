@@ -6,15 +6,24 @@ import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.text.StaticLayout
 import android.text.TextPaint
-import java.io.File
+import java.io.OutputStream
 
 object SummaryPdf {
     private const val PAGE_W = 595
     private const val PAGE_H = 842
     private const val MARGIN = 44f
 
-    fun write(file: File, doc: SummaryDoc) {
+    fun write(output: OutputStream, doc: SummaryDoc) {
         val pdf = PdfDocument()
+        try {
+            render(pdf, doc)
+            pdf.writeTo(output)
+        } finally {
+            pdf.close()
+        }
+    }
+
+    private fun render(pdf: PdfDocument, doc: SummaryDoc) {
         val titlePaint = TextPaint().apply { color = Color.rgb(47, 62, 70); textSize = 18f; isAntiAlias = true; isFakeBoldText = true }
         val headPaint = TextPaint().apply { color = Color.rgb(74, 101, 114); textSize = 12.5f; isAntiAlias = true; isFakeBoldText = true }
         val bodyPaint = TextPaint().apply { color = Color.rgb(47, 62, 70); textSize = 10.5f; isAntiAlias = true }
@@ -66,7 +75,5 @@ object SummaryPdf {
         drawLayout("第 $pageNo 页 · 由「心迹」生成，仅保存在本机", footPaint, 0f, android.text.Layout.Alignment.ALIGN_OPPOSITE)
 
         pdf.finishPage(page)
-        file.outputStream().use { out -> pdf.writeTo(out) }
-        pdf.close()
     }
 }

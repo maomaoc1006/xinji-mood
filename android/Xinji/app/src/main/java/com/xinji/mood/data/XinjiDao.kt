@@ -146,20 +146,6 @@ interface XinjiDao {
     @Query("DELETE FROM med_plan_version WHERE drugId = :drugId")
     suspend fun deletePlansForDrug(drugId: Long)
 
-    @Query("DELETE FROM med_log WHERE planVersionId = :planId")
-    suspend fun deleteLogsByPlan(planId: Long)
-
-    @Query("DELETE FROM med_log WHERE planVersionId = :planId AND scheduledAt >= :from")
-    suspend fun deleteLogsFrom(planId: Long, from: Long)
-
-    /** 清理「生效当天就被替换」（endDate < startDate）的零时长方案留下的服药记录。 */
-    @Query("DELETE FROM med_log WHERE planVersionId IN (SELECT id FROM med_plan_version WHERE endDate IS NOT NULL AND endDate < startDate)")
-    suspend fun deleteLogsOfZeroLengthPlans()
-
-    /** 删除生效当天就被替换掉的零时长方案行（原地调整方案后不再需要保留）。 */
-    @Query("DELETE FROM med_plan_version WHERE endDate IS NOT NULL AND endDate < startDate")
-    suspend fun deleteZeroLengthPlans()
-
     @Query("SELECT * FROM med_plan_version ORDER BY startDate DESC, id DESC")
     fun plansFlow(): Flow<List<PlanEntity>>
 
@@ -180,8 +166,26 @@ interface XinjiDao {
     @Query("DELETE FROM med_log WHERE planVersionId = :planId AND scheduledAt < :ts AND status = 'pending'")
     suspend fun deletePendingLogsBefore(planId: Long, ts: Long)
 
-    @Query("DELETE FROM med_log WHERE id = :id")
-    suspend fun deleteMedLog(id: Long)
+    @Query("UPDATE med_log SET status = 'missed' WHERE status = 'pending' AND scheduledAt BETWEEN :start AND :deadline")
+    suspend fun markMissed(start: Long, deadline: Long)
+
+    @Query("""SELECT EXISTS (
+        SELECT 1 FROM med_plan_version p
+        WHERE p.id = :planId AND p.endDate IS NULL AND p.changeType != 'stop'
+        AND NOT EXISTS (
+            SELECT 1 FROM med_log l JOIN med_plan_version v ON v.id = l.planVersionId
+            WHERE v.drugId = p.drugId AND l.scheduledAt = :at AND l.status IN ('taken', 'skipped')
+        )
+    )""")
+    suspend fun needsReminder(planId: Long, at: Long): Boolean
+
+    @Query("""UPDATE med_log SET status = 'taken', takenAt = COALESCE(takenAt, :now), reasonCode = NULL
+              WHERE planVersionId = :planId AND scheduledAt = :at AND status != 'skipped'
+              AND planVersionId IN (SELECT id FROM med_plan_version WHERE endDate IS NULL AND changeType != 'stop')""")
+    suspend fun confirmReminder(planId: Long, at: Long, now: Long): Int
+
+    @Query("SELECT * FROM med_log WHERE scheduledAt BETWEEN :start AND :end ORDER BY scheduledAt")
+    fun medLogsFlow(start: Long, end: Long): Flow<List<MedLogEntity>>
 
     @Query("SELECT * FROM med_log WHERE scheduledAt BETWEEN :start AND :end ORDER BY scheduledAt")
     suspend fun medLogsBetween(start: Long, end: Long): List<MedLogEntity>
@@ -250,11 +254,9 @@ interface XinjiDao {
     @Query("DELETE FROM settings WHERE `key` = :key")
     suspend fun deleteSetting(key: String)
 
-    /** 让在用的药物方案从此刻起重新生成服药记录（不补记今天更早的已过时点）。 */
-    @Query("UPDATE med_plan_version SET createdAt = :ts WHERE endDate IS NULL AND changeType != 'stop'")
-    suspend fun restartActivePlans(ts: Long)
+    @Query("DELETE FROM settings WHERE `key` GLOB 'deleted_biweekly_*'")
+    suspend fun clearDeletedReports()
 
-    /** 清空历史记录时把所有方案（含已封存旧方案）的记录生成起点推到今天零点，避免生成报告时回填旧方案的漏服记录。 */
-    @Query("UPDATE med_plan_version SET createdAt = :ts")
-    suspend fun setAllPlansCreatedAt(ts: Long)
+    @Query("UPDATE med_plan_version SET createdAt = :ts WHERE createdAt < :ts")
+    suspend fun advancePlanStart(ts: Long)
 }

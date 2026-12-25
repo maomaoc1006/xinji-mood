@@ -25,11 +25,11 @@ abstract class AppDatabase : RoomDatabase() {
         const val DB_VERSION = 3
         const val SQLITE_HEADER = "SQLite format 3\u0000"
 
-        /** v2：方案记录录入时刻 createdAt，并清理被同日新方案取代的“零时长方案”的服药记录。 */
+        /** v2：方案记录录入时刻 createdAt，只清理失效方案的待办。 */
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE med_plan_version ADD COLUMN createdAt INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("DELETE FROM med_log WHERE planVersionId IN (SELECT id FROM med_plan_version WHERE endDate IS NOT NULL AND endDate < startDate)")
+                db.execSQL("DELETE FROM med_log WHERE status = 'pending' AND planVersionId IN (SELECT id FROM med_plan_version WHERE endDate IS NOT NULL AND endDate < startDate)")
             }
         }
 
@@ -45,20 +45,20 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun get(context: Context): AppDatabase =
             inst ?: synchronized(this) {
-                inst ?: Room.databaseBuilder(
-                    context.applicationContext, AppDatabase::class.java, DB_NAME
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { inst = it }
+                inst ?: open(context, DB_NAME).also { inst = it }
             }
+
+        // 单机小库使用回滚日志，写事务开始时主文件就是完整的已提交快照。
+        internal fun open(context: Context, name: String): AppDatabase =
+            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
+                .setJournalMode(JournalMode.TRUNCATE)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .build()
 
         fun requireTables(): List<String> = listOf(
             "profile", "settings", "mood_entry", "panic_episode", "fear_event", "assessment",
             "report", "thought_record", "practice_log", "drug", "med_plan_version", "med_log",
             "visit_summary", "crisis_event", "reminder",
         )
-
-        fun closeForReplace() {
-            try { inst?.close() } catch (_: Exception) {}
-            inst = null
-        }
     }
 }

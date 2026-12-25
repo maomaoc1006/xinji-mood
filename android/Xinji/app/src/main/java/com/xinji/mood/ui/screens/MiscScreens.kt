@@ -442,7 +442,7 @@ fun DataScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
                     vm.clearAllRecords { backup ->
                         busy = false
                         clearedBackup = backup
-                        clearDone = true
+                        clearDone = backup != null
                     }
                 }) { Text("确认清空", color = com.xinji.mood.ui.WarnRed) }
             },
@@ -457,7 +457,7 @@ fun DataScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
             text = {
                 Text(
                     "所有记录已清除（今天的服药时点与确认结果保留），药物、服药时间与提醒设置已保留，可以重新开始记录了。" +
-                        (clearedBackup?.let { "\n\n清空前备份已保存到：\n$it" } ?: "\n\n（自动备份未成功，如需要请先导出整库）"),
+                        "\n\n清空前备份已保存到：\n$clearedBackup",
                     lineHeight = 21.sp,
                 )
             },

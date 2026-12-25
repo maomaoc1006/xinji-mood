@@ -14,6 +14,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xinji.mood.data.MedLogEntity
 import com.xinji.mood.domain.DAY_MS
+import com.xinji.mood.domain.SummaryDoc
 import com.xinji.mood.domain.SummaryPdf
 import com.xinji.mood.domain.Texts
 import com.xinji.mood.domain.buildSummaryDoc
@@ -38,7 +40,9 @@ import com.xinji.mood.ui.PageColumn
 import com.xinji.mood.ui.PrimaryButton
 import com.xinji.mood.ui.SectionCard
 import com.xinji.mood.ui.SelectChip
-import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -51,6 +55,14 @@ fun SummarySwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Uni
     }
 }
 
+private data class PendingSummary(
+    val doc: SummaryDoc,
+    val start: Long,
+    val end: Long,
+    val toggles: String,
+    val note: String,
+)
+
 @Composable
 fun SummaryScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
     val state by vm.state.collectAsState()
@@ -60,19 +72,19 @@ fun SummaryScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
     var includeFear by rememberSaveable { mutableStateOf(true) }
     var includeMedName by rememberSaveable { mutableStateOf(true) }
     var doctorNote by remember { mutableStateOf(state.settings["doctor_note"] ?: "") }
-    var medLogs by remember { mutableStateOf<List<MedLogEntity>>(emptyList()) }
+    var medLogs by remember(windowDays, state.plans) { mutableStateOf<List<MedLogEntity>?>(null) }
 
     val now = remember(windowDays) { System.currentTimeMillis() }
     val end = remember(now) { endOfDay(now) }
     val start = remember(now, windowDays) { startOfDay(now) - (windowDays - 1) * DAY_MS }
 
-    LaunchedEffect(windowDays, state.plans.size, state.drugs.size) {
+    LaunchedEffect(windowDays, state.plans) {
         medLogs = vm.loadMedLogs(start, end)
     }
 
     val doc = remember(
         start, end, doctorNote, includeNote, includeFear, includeMedName,
-        state.moods, state.panics, state.fears, state.assessments, medLogs, state.plans, state.drugs,
+        state.profile, state.moods, state.panics, state.fears, state.assessments, medLogs, state.plans, state.drugs,
     ) {
         buildSummaryDoc(
             nickname = state.profile?.nickname ?: "",
@@ -80,27 +92,38 @@ fun SummaryScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
             windowStart = start, windowEnd = end,
             includeNote = includeNote, includeFear = includeFear, includeMedName = includeMedName,
             moods = state.moods, panics = state.panics, fears = state.fears,
-            assessments = state.assessments, medLogs = medLogs, plans = state.plans, drugs = state.drugs,
+            assessments = state.assessments, medLogs = medLogs.orEmpty(), plans = state.plans, drugs = state.drugs,
             now = now,
         )
     }
 
-    var pendingPdf by remember { mutableStateOf<File?>(null) }
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<PendingSummary?>(null) }
     val createLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        val f = pendingPdf
-        if (uri != null && f != null && f.exists()) {
-            try {
-                ctx.contentResolver.openOutputStream(uri)?.use { out ->
-                    f.inputStream().use { it.copyTo(out) }
-                    out.flush()
+        val request = pending
+        if (uri == null || request == null) {
+            if (uri != null) vm.say("页面已重新加载，请重新导出")
+            pending = null
+        } else {
+            val snapshot = request.doc
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val out = ctx.contentResolver.openOutputStream(uri) ?: error("无法写入所选位置")
+                        out.use { SummaryPdf.write(it, snapshot) }
+                    }
+                    val content = snapshot.sections.joinToString("\n") { it.heading + "\n" + it.lines.joinToString("\n") }
+                    vm.recordSummary(request.start, request.end, request.toggles, "${snapshot.greeting}\n${snapshot.periodLine}\n$content")
+                    vm.setSetting("doctor_note", request.note)
+                    vm.markLatestReportSeen()
+                    vm.say("已导出 PDF")
+                } catch (e: Exception) {
+                    vm.say("导出失败：${e.message ?: "无法写入所选位置"}")
+                } finally {
+                    pending = null
                 }
-                vm.say("已导出 PDF")
-            } catch (e: Exception) {
-                vm.say("导出失败：${e.message ?: "无法写入所选位置"}")
             }
         }
-        f?.delete()
-        pendingPdf = null
     }
 
     PageColumn {
@@ -116,7 +139,7 @@ fun SummaryScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
             SummarySwitchRow("包含自由文本备注", includeNote) { includeNote = it }
             SummarySwitchRow("包含担心事件的具体描述", includeFear) { includeFear = it }
             SummarySwitchRow("包含药物名称", includeMedName) { includeMedName = it }
-            Text("关闭后，对应文字不会出现在预览、PDF 与摘要记录里。称呼只写「我」或你设置的昵称，不包含真实姓名与手机号。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
+            Text("开关只控制对应字段。请在导出前检查昵称、备注和给医生的话中是否含有不想分享的信息。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
         }
         SectionCard("给医生的话（选填，≤300 字）") {
             Field("这次就诊你最想让医生知道的（最多 300 字）", doctorNote, { doctorNote = it }, singleLine = false, maxChars = 300)
@@ -134,23 +157,16 @@ fun SummaryScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
         }
 
         PrimaryButton("导出 PDF", {
+            val toggles = joinList(listOf("note=$includeNote", "fear=$includeFear", "medName=$includeMedName"))
+            pending = PendingSummary(doc, start, end, toggles, doctorNote)
+            val name = "心迹-就诊摘要-" + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(now)) + ".pdf"
             try {
-                vm.setSetting("doctor_note", doctorNote)
-                val out = File(ctx.cacheDir, "xinji-summary-${System.currentTimeMillis()}.pdf")
-                SummaryPdf.write(out, doc)
-                pendingPdf = out
-                val toggles = joinList(listOf(
-                    "note=${includeNote}", "fear=${includeFear}", "medName=${includeMedName}",
-                ))
-                vm.recordSummary(start, end, toggles, doc.greeting + "\n" + doc.periodLine + "\n" + doc.sections.joinToString("\n") { it.heading + "\n" + it.lines.joinToString("\n") })
-                // 导出就诊摘要 PDF 后，首页「待完成」里的「最近报告」不再提示
-                vm.markLatestReportSeen()
-                val name = "心迹-就诊摘要-" + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(now)) + ".pdf"
                 createLauncher.launch(name)
             } catch (e: Exception) {
-                vm.say("生成 PDF 失败：${e.message ?: "未知错误"}")
+                pending = null
+                vm.say("无法打开文件选择器")
             }
-        })
+        }, enabled = medLogs != null && pending == null)
         Text(Texts.SUMMARY_FOOTER + " 导出前请确认已关闭不想让医生看到的内容。", fontSize = 12.sp, color = Muted, lineHeight = 18.sp)
     }
 }

@@ -262,7 +262,7 @@ fun buildMetrics(
 
     val wLogs = medLogs.filter { it.scheduledAt in s..e }
     val hasMeds = wLogs.isNotEmpty()
-    val planned = wLogs.count { it.status != "pending" || true }
+    val planned = wLogs.size
     val taken = wLogs.count { it.status == "taken" }
     val missedLogs = wLogs.filter { it.status == "missed" || it.status == "skipped" }
     val reasons = missedLogs.mapNotNull { it.reasonCode }.groupingBy { it }.eachCount()
@@ -276,7 +276,7 @@ fun buildMetrics(
         windowDays = windowDays,
         recordDays = rec.size,
         recordRate = rec.size * 100.0 / windowDays,
-        avgIntensity = allIntensities.takeIf { it.isNotEmpty() }?.average(),
+        avgIntensity = dailyAvg.mapNotNull { it.second }.takeIf { it.isNotEmpty() }?.average(),
         maxIntensity = allIntensities.maxOrNull(),
         minIntensity = allIntensities.minOrNull(),
         topEmotions = topEmotions,

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xinji.mood.data.MedLogEntity
 import com.xinji.mood.data.PlanEntity
 import com.xinji.mood.domain.DOSE_UNITS
 import com.xinji.mood.domain.Texts
@@ -39,6 +40,7 @@ import com.xinji.mood.ui.Muted
 import com.xinji.mood.ui.PageColumn
 import com.xinji.mood.ui.PrimaryButton
 import com.xinji.mood.ui.SectionCard
+import com.xinji.mood.ui.rememberResumeTick
 import com.xinji.mood.ui.SelectChip
 import com.xinji.mood.ui.Slate
 import com.xinji.mood.ui.TimeField
@@ -71,7 +73,8 @@ private fun resizeSlots(cur: List<String>, n: Int): List<String> {
 fun MedsScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
     val state by vm.state.collectAsState()
     val todayLogs by vm.todayLogs.collectAsState()
-    LaunchedEffect(Unit) { vm.refreshToday() }
+    val resumeTick = rememberResumeTick()
+    LaunchedEffect(resumeTick) { vm.refreshToday() }
 
     val drugMap = state.drugs.associateBy { it.id }
     val active = state.plans.filter { it.endDate == null && it.changeType != "stop" }
@@ -119,37 +122,24 @@ fun MedsScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
                     }
                 }
                 if (plan.freqType == "prn") {
-                    Text("按需用药不生成提醒，也不计入依从率；需要时手动记录使用情况即可。", fontSize = 12.sp, color = Muted)
+                    Text("按需用药不生成提醒，也不计入依从率。", fontSize = 12.sp, color = Muted)
                 } else {
-                    val logs = todayLogs.filter { it.planVersionId == plan.id }.sortedBy { it.scheduledAt }
-                    if (logs.isEmpty()) {
-                        Text("今天暂无应服计划。", fontSize = 12.sp, color = Muted)
-                    }
+                    val logs = todayLogs.filter { it.planVersionId == plan.id }
+                    if (logs.isEmpty()) Text("今天暂无应服计划。", fontSize = 12.sp, color = Muted)
                     logs.forEach { log ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(fmtTime(log.scheduledAt), fontSize = 14.sp, color = Ink, fontWeight = FontWeight.Medium)
-                                Text(
-                                    when (log.status) {
-                                        "taken" -> "已服用" + (log.takenAt?.let { " " + fmtTime(it) } ?: "")
-                                        "skipped" -> "已跳过" + (log.reasonCode?.let { " · " + reasonLabel(it) } ?: "")
-                                        "missed" -> "漏服（未确认）" + (log.reasonCode?.let { " · " + reasonLabel(it) } ?: "")
-                                        else -> "待确认"
-                                    },
-                                    fontSize = 12.sp, color = Muted,
-                                )
-                            }
-                            when (log.status) {
-                                "pending" -> {
-                                    TextButton(onClick = { vm.takeLog(log.id) }) { Text("已服用", color = Slate, fontSize = 13.sp) }
-                                    TextButton(onClick = { skipId = log.id }) { Text("跳过", color = Muted, fontSize = 13.sp) }
-                                }
-                                "missed", "skipped" -> TextButton(onClick = { vm.takeLog(log.id) }) {
-                                    Text("补记已服", color = Slate, fontSize = 13.sp)
-                                }
-                            }
-                        }
+                        MedLogRow(log, { vm.takeLog(log.id) }, { skipId = log.id })
                     }
+                }
+            }
+        }
+        val closed = state.plans.filter { it.endDate != null }.associateBy { it.id }
+        val previous = todayLogs.filter { it.status != "pending" && it.planVersionId in closed }
+        if (previous.isNotEmpty()) {
+            SectionCard("今日已结束方案的记录") {
+                previous.forEach { log ->
+                    val plan = closed.getValue(log.planVersionId)
+                    Text("${drugMap[plan.drugId]?.name ?: "药物"}  ${fmtDose(plan.doseMg, plan.doseUnit)}", color = Ink)
+                    MedLogRow(log, { vm.takeLog(log.id) }, { skipId = log.id })
                 }
             }
         }
@@ -478,5 +468,32 @@ fun MedAddScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
                 error = null
             },
         )
+    }
+}
+
+@Composable
+private fun MedLogRow(log: MedLogEntity, onTake: () -> Unit, onSkip: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(fmtTime(log.scheduledAt), fontSize = 14.sp, color = Ink, fontWeight = FontWeight.Medium)
+            Text(
+                when (log.status) {
+                    "taken" -> "已服用" + (log.takenAt?.let { " " + fmtTime(it) } ?: "")
+                    "skipped" -> "已跳过" + (log.reasonCode?.let { " · " + reasonLabel(it) } ?: "")
+                    "missed" -> "漏服（未确认）" + (log.reasonCode?.let { " · " + reasonLabel(it) } ?: "")
+                    else -> "待确认"
+                },
+                fontSize = 12.sp, color = Muted,
+            )
+        }
+        when (log.status) {
+            "pending" -> {
+                TextButton(onClick = onTake) { Text("已服用", color = Slate, fontSize = 13.sp) }
+                TextButton(onClick = onSkip) { Text("跳过", color = Muted, fontSize = 13.sp) }
+            }
+            "missed", "skipped" -> TextButton(onClick = onTake) {
+                Text("补记已服", color = Slate, fontSize = 13.sp)
+            }
+        }
     }
 }

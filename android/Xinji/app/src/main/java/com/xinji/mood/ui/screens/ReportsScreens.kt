@@ -97,7 +97,13 @@ fun ReportsScreen(vm: AppViewModel, go: (String) -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(reportTitle(r.kind), fontSize = 16.sp, color = Ink, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(8.dp))
-                    RiskBadge(levelOf(r.level))
+                    val level = levelOf(r.level)
+                    val days = remember(r.metrics) {
+                        runCatching { org.json.JSONObject(r.metrics).optInt("recordDays") }.getOrDefault(0)
+                    }
+                    if (level.isOrangePlus || days >= 3) {
+                        RiskBadge(level)
+                    }
                     Spacer(Modifier.weight(1f))
                     Text("›", fontSize = 18.sp, color = Muted)
                 }
@@ -138,10 +144,11 @@ fun ReportDetailScreen(vm: AppViewModel, reportId: Long, go: (String) -> Unit, b
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(reportTitle(report.kind), fontSize = 18.sp, color = Ink, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(10.dp))
-                RiskBadge(level)
+                if (!insufficient || level.isOrangePlus) RiskBadge(level)
             }
             Text("${fmtDateFull(report.windowStart)} – ${fmtDateFull(report.windowEnd)}", fontSize = 13.sp, color = Muted)
-            if (insufficient) {
+            if (report.kind == "manual30") Text("等级依据最近 14 天的记录", fontSize = 12.sp, color = Muted)
+            if (insufficient && !level.isOrangePlus) {
                 Text(Texts.INSUFFICIENT, fontSize = 13.sp, color = Muted)
             } else {
                 Text(adviceFor(level), fontSize = 15.sp, color = riskColor(level), fontWeight = FontWeight.Medium, lineHeight = 22.sp)
@@ -214,7 +221,7 @@ fun ReportDetailScreen(vm: AppViewModel, reportId: Long, go: (String) -> Unit, b
             }
         }
 
-        PrimaryButton("用这段时间生成就诊摘要", { go("summary") })
+        PrimaryButton("生成就诊摘要", { go("summary") })
         TextButton(onClick = { askDelete = true }, modifier = Modifier.fillMaxWidth()) {
             Text("删除这份报告", color = WarnRed, fontSize = 14.sp)
         }
@@ -226,9 +233,9 @@ fun ReportDetailScreen(vm: AppViewModel, reportId: Long, go: (String) -> Unit, b
     if (askDelete) {
         ConfirmDialog(
             title = "删除这份报告？",
-            text = "删除后无法恢复，随时可以根据记录重新生成。",
+            text = "删除后无法恢复。原始记录会保留。",
             okText = "删除",
-            onOk = { askDelete = false; vm.deleteReport(report.id); back() },
+            onOk = { askDelete = false; vm.deleteReport(report.id, back) },
             onDismiss = { askDelete = false },
         )
     }
@@ -268,22 +275,23 @@ fun AssessRunScreen(vm: AppViewModel, scale: String, go: (String) -> Unit, back:
                 vm.say("还有题目没有选择")
             } else if (!submitting) {
                 submitting = true
+                pendingId = 0
+                val item9Hit = scale == ScaleBank.PHQ9 && answers[8] >= 1
+                val total = answers.sum()
+                val needsSupport = item9Hit || ScaleBank.redLine(scale, total)
+                if (needsSupport) {
+                    dangerReason = if (item9Hit) {
+                        "你刚才在第 9 题选择了「有不如死掉或用某种方式伤害自己的念头」这一项。"
+                    } else {
+                        "这次自评的总分达到了较高水平（$total 分）。"
+                    }
+                    danger = true
+                }
                 vm.submitAssessment(
                     scale, answers,
                     done = { a ->
                         submitting = false
-                        val item9Hit = scale == ScaleBank.PHQ9 && (a.item9 ?: 0) >= 1
-                        val d = item9Hit || ScaleBank.redLine(scale, a.total)
-                        if (d) {
-                            pendingId = a.id
-                            dangerReason = when {
-                                item9Hit -> "你刚才在第 9 题选择了「有不如死掉或用某种方式伤害自己的念头」这一项。"
-                                else -> "这次自评的总分达到了较高水平（${a.total} 分）。"
-                            }
-                            danger = true
-                        } else {
-                            go("assess_result/${a.id}")
-                        }
+                        if (needsSupport) pendingId = a.id else go("assess_result/${a.id}")
                     },
                     onError = { submitting = false },
                 )
@@ -292,7 +300,7 @@ fun AssessRunScreen(vm: AppViewModel, scale: String, go: (String) -> Unit, back:
         Text(if (submitting) "正在保存答案…" else "提交后可以立即看到总分与逐条得分。", fontSize = 12.sp, color = Muted)
     }
 
-    if (danger && pendingId != 0L) {
+    if (danger) {
         val id = pendingId
         AlertDialog(
             onDismissRequest = { },
@@ -304,15 +312,19 @@ fun AssessRunScreen(vm: AppViewModel, scale: String, go: (String) -> Unit, back:
                 TextButton(onClick = {
                     danger = false; pendingId = 0
                     // 先进入结果页，再打开求助页；从求助页返回时能回到结果页
-                    go("assess_result/$id")
+                    if (id != 0L) go("assess_result/$id")
                     go("crisis")
                 }) {
                     Text("需要帮助", color = WarnRed)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { danger = false; pendingId = 0; go("assess_result/$id") }) {
-                    Text("查看结果", color = Muted)
+                TextButton(enabled = !submitting, onClick = {
+                    danger = false
+                    pendingId = 0
+                    if (id != 0L) go("assess_result/$id")
+                }) {
+                    Text(if (id != 0L) "查看结果" else if (submitting) "正在保存…" else "返回重试", color = Muted)
                 }
             },
         )

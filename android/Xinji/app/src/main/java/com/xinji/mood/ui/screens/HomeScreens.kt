@@ -57,6 +57,7 @@ import com.xinji.mood.ui.PageColumn
 import com.xinji.mood.ui.PrimaryButton
 import com.xinji.mood.ui.RiskBadge
 import com.xinji.mood.ui.SectionCard
+import com.xinji.mood.ui.rememberResumeTick
 import com.xinji.mood.ui.SelectChip
 import com.xinji.mood.ui.Slate
 import com.xinji.mood.ui.Ink
@@ -146,9 +147,10 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
             }
         }
     }
-    LaunchedEffect(Unit) { vm.refreshToday() }
+    val resumeTick = rememberResumeTick()
+    LaunchedEffect(resumeTick) { vm.refreshToday() }
 
-    val risk = remember(state.moods, state.panics, state.fears, state.assessments) {
+    val risk = remember(resumeTick, state.moods, state.panics, state.fears, state.assessments) {
         evalRisk(state.moods, state.panics, state.fears, state.assessments, System.currentTimeMillis())
     }
     val suggestions = remember(state.moods, state.panics, state.practices, risk.level) {
@@ -160,13 +162,13 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
     }
     var skipId by remember { mutableStateOf<Long?>(null) }
     val activePlans = state.plans.filter { it.endDate == null && it.changeType != "stop" }
-    val showMeds = activePlans.isNotEmpty() && state.settings["first_run_done"] == "1"
+    val showMeds = (activePlans.isNotEmpty() || todayLogs.any { it.status != "pending" }) && state.settings["first_run_done"] == "1"
 
     PageColumn {
         // 1. status card
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RiskBadge(risk.level)
+                if (!risk.insufficient || risk.level.isOrangePlus) RiskBadge(risk.level)
                 Spacer(Modifier.width(10.dp))
                 Text("过去 14 天", fontSize = 13.sp, color = Muted)
             }
@@ -211,10 +213,10 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
             SectionCard("今日服药") {
                 val planMap = state.plans.associateBy { it.id }
                 val drugMap = state.drugs.associateBy { it.id }
-                // 只展示当前在用方案的记录；已封存旧方案的历史记录不混进今天的待办
+                // 已确认的记录按当时的药物和剂量展示
                 val activeLogs = todayLogs.filter { log ->
                     val plan = planMap[log.planVersionId]
-                    plan != null && plan.endDate == null && plan.changeType != "stop"
+                    plan != null && (log.status != "pending" || (plan.endDate == null && plan.changeType != "stop"))
                 }.sortedBy { it.scheduledAt }
                 if (activeLogs.isEmpty()) {
                     Text("今天没有待服用的计划，或尚未到时间。", fontSize = 13.sp, color = Muted)
@@ -342,7 +344,7 @@ fun HelpScreen(vm: AppViewModel, go: (String) -> Unit, back: () -> Unit) {
             Text(Texts.CRISIS_HEAD, fontSize = 16.sp, color = Ink, lineHeight = 24.sp)
             Text("你可以按下面的顺序，选择现在做得到的一件事。", fontSize = 13.sp, color = Muted)
         }
-        PrimaryButton("有伤害自己的念头", { vm.markSelfHarm { go("crisis") } })
+        PrimaryButton("有伤害自己的念头", { go("crisis"); vm.markSelfHarm() })
         Surface(
             shape = RoundedCornerShape(12.dp), color = Color.White,
             modifier = Modifier.fillMaxWidth().clickable { go("panic_active") },

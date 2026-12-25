@@ -21,6 +21,7 @@ import com.xinji.mood.domain.ScaleBank
 import com.xinji.mood.domain.endOfDay
 import com.xinji.mood.domain.startOfDay
 import com.xinji.mood.notify.Reminders
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
@@ -56,17 +57,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.ensureDefaults()
             repo.repairDuplicateActivePlans()
-            repo.migrateTodayLogsToActivePlans()
             repo.ensureAutoReports()
             bootCollectors()
-            refreshToday()
             state.update { it.copy(booted = true) }
         }
     }
 
     private fun <T> collectSafely(flow: kotlinx.coroutines.flow.Flow<T>, onEach: (T) -> Unit) {
         viewModelScope.launch {
-            flow.catch { }.collect { onEach(it) }
+            flow.catch { say("读取数据失败，请重新打开应用") }.collect { onEach(it) }
         }
     }
 
@@ -92,7 +91,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         collectSafely(repo.reportsFlow) { v -> state.update { it.copy(reports = v) } }
         collectSafely(repo.thoughtsFlow) { v -> state.update { it.copy(thoughts = v) } }
         collectSafely(repo.practicesFlow) { v -> state.update { it.copy(practices = v) } }
-        collectSafely(repo.drugsFlow) { v -> state.update { it.copy(drugs = v) } }
+        collectSafely(repo.drugsFlow) { v -> state.update { it.copy(drugs = v) }; syncReminders() }
         collectSafely(repo.plansFlow) { v ->
             plansLoaded = true
             state.update { it.copy(plans = v) }
@@ -160,10 +159,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         done?.invoke()
     }
 
-    fun markSelfHarm(done: (() -> Unit)? = null) = run {
-        repo.markSelfHarmConcern()
-        done?.invoke()
-    }
+    fun markSelfHarm() = run { repo.markSelfHarmConcern() }
 
     fun submitAssessment(scale: String, answers: List<Int>, done: (AssessmentEntity) -> Unit, onError: () -> Unit = {}) {
         viewModelScope.launch {
@@ -196,13 +192,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         state.value.reports.firstOrNull()?.let { markReportSeen(it.id) }
     }
 
-    fun deleteReport(id: Long) = run { repo.deleteReport(id) }
+    fun deleteReport(id: Long, done: () -> Unit) = run { repo.deleteReport(id); done() }
 
-    /** 重新开始：清空全部录入记录，保留药物/服药方案（服药时间）与提醒设置；done 返回清空前自动备份路径。 */
     fun clearAllRecords(done: (String?) -> Unit) = run {
-        val backup = repo.clearAllRecordsKeepMeds()
-        refreshToday()
-        syncReminders()
+        val backup = try {
+            repo.clearAllRecordsKeepMeds()
+        } catch (e: Exception) {
+            done(null)
+            throw e
+        }
         done(backup)
     }
 
@@ -219,7 +217,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         freqType: String, times: List<String>, meal: String, done: () -> Unit,
     ) = run {
         repo.addDrugWithPlan(name, specMg, doctor, note, doseMg, doseUnit, freqType, times, meal, System.currentTimeMillis())
-        refreshToday(); syncReminders(); done()
+        done()
     }
 
     fun adjustPlan(
@@ -227,17 +225,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         changeType: String, newDrugName: String?, done: () -> Unit,
     ) = run {
         repo.addPlanVersion(drugId, doseMg, doseUnit, freqType, times, meal, System.currentTimeMillis(), changeType, newDrugName)
-        refreshToday(); syncReminders(); done()
+        done()
     }
 
     fun deleteDrug(drugId: Long, done: () -> Unit = {}) = run {
         repo.deleteDrug(drugId)
-        refreshToday(); syncReminders(); done()
+        done()
     }
 
-    fun takeLog(id: Long) = run { repo.takeLog(id); refreshToday() }
-    fun skipLog(id: Long, reason: String?, note: String?) = run { repo.skipLog(id, reason, note); refreshToday() }
-    fun setLogReason(id: Long, reason: String) = run { repo.setLogReason(id, reason, null); refreshToday() }
+    fun takeLog(id: Long) = run { repo.takeLog(id) }
+    fun skipLog(id: Long, reason: String?, note: String?) = run { repo.skipLog(id, reason, note) }
+    fun setLogReason(id: Long, reason: String) = run { repo.setLogReason(id, reason, null) }
 
     suspend fun loadMedLogs(start: Long, end: Long): List<MedLogEntity> {
         repo.ensureMedLogs(start, end)
@@ -248,11 +246,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         repo.saveSummary(start, end, toggles, content)
     }
 
+    private var todayJob: Job? = null
+
     fun refreshToday() {
-        viewModelScope.launch {
+        todayJob?.cancel()
+        todayJob = viewModelScope.launch {
             val now = System.currentTimeMillis()
             repo.ensureMedLogs(startOfDay(now), now)
-            todayLogs.value = repo.medLogsBetween(startOfDay(now), endOfDay(now))
+            repo.medLogsFlow(startOfDay(now), endOfDay(now)).collect { todayLogs.value = it }
         }
     }
 

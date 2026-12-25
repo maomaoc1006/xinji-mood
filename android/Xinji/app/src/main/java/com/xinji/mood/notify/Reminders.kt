@@ -11,7 +11,6 @@ import android.os.Build
 import com.xinji.mood.MainActivity
 import com.xinji.mood.Notifications
 import com.xinji.mood.data.PlanEntity
-import com.xinji.mood.domain.atTime
 import com.xinji.mood.domain.parseList
 import com.xinji.mood.domain.startOfDay
 import java.util.Calendar
@@ -51,9 +50,11 @@ object Reminders {
             data = Uri.parse("xinji://reminder/${spec.kind}/${spec.time}/${spec.repeat}/${spec.label.hashCode()}")
         }
 
-    private fun pending(context: Context, spec: Spec): PendingIntent =
+    private fun pending(context: Context, spec: Spec, triggerAt: Long = 0): PendingIntent =
         PendingIntent.getBroadcast(
-            context, intentOf(context, spec).data.hashCode(), intentOf(context, spec),
+            context, intentOf(context, spec).data.hashCode(), intentOf(context, spec)
+                .putExtra("scheduledAt", triggerAt)
+                .putExtra("planId", spec.label.removePrefix("p").substringBefore(":").toLongOrNull() ?: 0L),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -78,7 +79,7 @@ object Reminders {
 
     private fun scheduleAt(context: Context, spec: Spec, triggerAt: Long) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pi = pending(context, spec)
+        val pi = pending(context, spec, triggerAt)
         val canExact = if (Build.VERSION.SDK_INT >= 31) am.canScheduleExactAlarms() else true
         if (canExact) {
             try {
@@ -171,7 +172,7 @@ object Reminders {
         scheduleAt(context, spec, nextTrigger(spec, System.currentTimeMillis() + 1000))
     }
 
-    fun notifyNow(context: Context, kind: String, label: String, time: String? = null) {
+    fun notifyNow(context: Context, kind: String, label: String, time: String?, planId: Long, scheduledAt: Long) {
         val now = System.currentTimeMillis()
         // 计算实际触发比计划时间晚了多少：系统冻结应用/延迟广播时会很明显，用于自检页诊断
         var delay = 0L
@@ -215,10 +216,12 @@ object Reminders {
         )
         // 闹钟样式：锁屏/息屏时直接亮屏并全屏弹出提醒页
         val fullScreen = PendingIntent.getActivity(
-            context, 1001,
+            context, planId.hashCode(),
             Intent(context, ReminderAlarmActivity::class.java)
                 .putExtra("kind", kind)
                 .putExtra("label", label)
+                .putExtra("planId", planId)
+                .putExtra("scheduledAt", scheduledAt)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -236,7 +239,7 @@ object Reminders {
             .setWhen(System.currentTimeMillis())
             .build()
         try {
-            nm.notify(title.hashCode(), notif)
+            nm.notify(planId.hashCode(), notif)
         } catch (_: SecurityException) {
         }
     }

@@ -3,6 +3,7 @@ package com.xinji.mood.data
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -19,7 +20,7 @@ object DataTransfer {
         val head = ByteArray(16)
         val n = FileInputStream(file).use { it.read(head) }
         val header = String(head, 0, maxOf(n, 0), Charsets.US_ASCII)
-        if (n < 16 || !header.startsWith("SQLite format 3")) {
+        if (n < 16 || header != AppDatabase.SQLITE_HEADER) {
             throw IllegalArgumentException("这不是本应用导出的数据文件（文件格式不符）")
         }
         val db = try {
@@ -57,17 +58,29 @@ object DataTransfer {
         }
     }
 
-    /** Export the whole database file. Returns timestamp of export. */
+    /** 在写事务内、首次修改之前调用，避免边复制边写入。 */
+    internal fun snapshot(context: Context, target: File) {
+        try {
+            context.getDatabasePath(AppDatabase.DB_NAME).copyTo(target, overwrite = true)
+            validate(target)
+        } catch (e: Exception) {
+            target.delete()
+            throw IllegalStateException("备份失败，本机数据未改变，请检查可用空间", e)
+        }
+    }
+
     suspend fun export(context: Context, uri: Uri): Result<Long> = withContext(Dispatchers.IO) {
         runCatching {
             val db = AppDatabase.get(context)
-            db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
-            val src = context.getDatabasePath(AppDatabase.DB_NAME)
-            if (!src.exists()) throw IllegalStateException("本机数据库尚未创建，请先记录一条数据")
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                FileInputStream(src).use { it.copyTo(out) }
-                out.flush()
-            } ?: throw IllegalStateException("无法写入所选位置")
+            val temp = File.createTempFile("export-", ".db", context.cacheDir)
+            try {
+                db.withTransaction { snapshot(context, temp) }
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    temp.inputStream().use { it.copyTo(out) }
+                } ?: error("无法写入所选位置")
+            } finally {
+                temp.delete()
+            }
             val now = System.currentTimeMillis()
             Repo(context).putSetting("last_export_at", now.toString())
             now
@@ -91,50 +104,46 @@ object DataTransfer {
         }
     }
 
-    /** Import the chosen file, replacing local data. On failure local data is kept or rolled back. */
+    /** 先在临时库完成迁移。只替换业务表，原库连接和订阅保持有效。 */
     suspend fun import(context: Context, uri: Uri): Result<String> = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "import").apply { mkdirs() }
-        val incoming = File(dir, "incoming.db")
-        val rollback = File(dir, "rollback.db")
-        val cur = context.getDatabasePath(AppDatabase.DB_NAME)
-        var replaced = false
-        try {
-            incoming.delete()
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                incoming.outputStream().use { input.copyTo(it) }
-            } ?: throw IllegalStateException("无法读取所选文件")
-            validate(incoming)
-
-            AppDatabase.closeForReplace()
-            rollback.delete()
-            if (cur.exists()) cur.copyTo(rollback, overwrite = true)
-            listOf(cur, File(cur.path + "-wal"), File(cur.path + "-shm")).forEach { it.delete() }
-            incoming.copyTo(cur, overwrite = true)
-            replaced = true
-
-            val db = AppDatabase.get(context)
-            db.openHelper.writableDatabase
-            val count = db.dao().moods().size
-            replaced = false
-            rollback.delete()
-            Result.success<String>("导入完成：已恢复 $count 条情绪记录。")
-        } catch (e: Exception) {
-            val reason = e.message?.takeIf { it.contains("文件") || it.contains("版本") || it.contains("无法") }
-            if (replaced) {
+        runCatching {
+            val file = File.createTempFile("incoming-", ".db", context.cacheDir)
+            try {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { input.copyTo(it) }
+                } ?: error("无法读取所选文件")
+                validate(file)
+                val candidate = AppDatabase.open(context, file.absolutePath)
                 try {
-                    AppDatabase.closeForReplace()
-                    listOf(cur, File(cur.path + "-wal"), File(cur.path + "-shm")).forEach { it.delete() }
-                    if (rollback.exists()) rollback.copyTo(cur, overwrite = true)
-                    AppDatabase.get(context).openHelper.writableDatabase
-                    Result.failure<String>(IllegalStateException(reason ?: "导入失败：数据库校验未通过，已回滚到导入前的数据"))
-                } catch (e2: Exception) {
-                    Result.failure<String>(IllegalStateException("导入失败且自动回滚未完成，请尝试重新打开应用"))
+                    check(candidate.openHelper.writableDatabase.isDatabaseIntegrityOk) { "文件已损坏" }
+                } finally {
+                    candidate.close()
                 }
-            } else {
-                Result.failure<String>(IllegalStateException(reason ?: e.message ?: "导入失败，本机数据未改变"))
+                val db = AppDatabase.get(context)
+                val sql = db.openHelper.writableDatabase
+                sql.execSQL("ATTACH DATABASE ? AS incoming", arrayOf(file.absolutePath))
+                try {
+                    db.withTransaction {
+                        for (table in AppDatabase.requireTables()) {
+                            // 旧版本迁移后列顺序可能不同，按目标库列名复制。
+                            val columns = sql.query("SELECT * FROM main.$table LIMIT 0").use {
+                                it.columnNames.joinToString { name -> "`$name`" }
+                            }
+                            sql.execSQL("DELETE FROM main.$table")
+                            sql.execSQL("INSERT INTO main.$table ($columns) SELECT $columns FROM incoming.$table")
+                        }
+                        val count = sql.query("SELECT COUNT(*) FROM main.mood_entry").use {
+                            it.moveToFirst()
+                            it.getLong(0)
+                        }
+                        "导入完成：已恢复 $count 条情绪记录。"
+                    }
+                } finally {
+                    sql.execSQL("DETACH DATABASE incoming")
+                }
+            } finally {
+                SQLiteDatabase.deleteDatabase(file)
             }
-        } finally {
-            incoming.delete()
         }
     }
 }
